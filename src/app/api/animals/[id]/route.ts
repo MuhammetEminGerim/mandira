@@ -1,0 +1,20 @@
+import { NextResponse } from "next/server";
+import { updateAnimal } from "@/lib/data-service";
+
+export const dynamic = "force-dynamic";
+
+export async function PATCH(
+  request: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { id } = await context.params;
+    const body = await request.json();
+    const updated = await updateAnimal(id, body);
+    return NextResponse.json({ animal: updated });
+  } catch (err) {
+    const message =
+      err instanceof Error ? err.message : "Kurbanlık güncellenemedi.";
+    return NextResponse.json({ error: message }, { status: 400 });
+  }
+}

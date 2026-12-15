@@ -1,0 +1,322 @@
+"use client";
+
+import { useSyncExternalStore } from "react";
+import Link from "next/link";
+import {
+  ArrowRight,
+  Beef,
+  ClipboardPlus,
+  FileText,
+  ListOrdered,
+  MessageCircle,
+} from "lucide-react";
+import { usePanel } from "@/components/panel-context";
+import {
+  buildCustomerWhatsAppLink,
+  formatCurrency,
+  getDeliveryTypeTone,
+} from "@/lib/format";
+import { DELIVERY_TYPE_SHORT } from "@/lib/slaughter-schedule";
+
+export default function PanelDashboardPage() {
+  const { snapshot, loading, error } = usePanel();
+  const baseUrl = useSyncExternalStore(
+    () => () => {},
+    () => window.location.origin,
+    () => "http://localhost:3000"
+  );
+
+  if (loading) {
+    return (
+      <div className="rounded-2xl border border-[#DCE3DF] bg-white p-8 text-sm text-[#4E5D55]">
+        Mandıra verileri yükleniyor...
+      </div>
+    );
+  }
+
+  if (error || !snapshot) {
+    return (
+      <div className="rounded-2xl border border-red-200 bg-red-50 p-6 text-sm font-medium text-red-800">
+        {error || "Veriler alınamadı."}
+      </div>
+    );
+  }
+
+  const { summary, sales, animals, settings } = snapshot;
+  const recentSales = sales.filter((s) => s.sale_status !== "iptal").slice(0, 6);
+  const openAnimals = animals.filter((a) => a.available_shares > 0);
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+        <div>
+          <h1 className="text-2xl font-extrabold tracking-tight text-[#111915]">
+            {settings.business_name}
+          </h1>
+          <p className="mt-1 text-sm text-[#4E5D55]">
+            Kurbanlık doluluk durumu, kapora tahsilatı ve sıraya göre tahmini
+            kesim planı
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Link
+            href="/panel/satislar?yeni=1"
+            className="inline-flex items-center gap-2 rounded-xl bg-[#14532D] px-4 py-2.5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-[#0F3F22]"
+          >
+            <ClipboardPlus className="h-4 w-4" />
+            Yeni Satış / Kurban Ata
+          </Link>
+          <Link
+            href="/panel/kurbanliklar?yeni=1"
+            className="inline-flex items-center gap-2 rounded-xl border border-[#DCE3DF] bg-white px-4 py-2.5 text-sm font-semibold text-[#111915] transition-colors duration-150 hover:bg-[#EDF2EF]"
+          >
+            <Beef className="h-4 w-4 text-[#14532D]" />
+            Kurbanlık Ekle
+          </Link>
+        </div>
+      </div>
+
+      <section className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <div className="rounded-2xl border border-[#DCE3DF] bg-white p-5">
+          <div className="text-sm text-[#4E5D55]">Kurbanlık ve Hisse</div>
+          <div className="mt-2 text-2xl font-extrabold text-[#111915] tabular-nums">
+            {summary.sold_shares_total} / {summary.total_shares_capacity} Hisse
+          </div>
+          <div className="mt-1 text-sm text-[#4E5D55] tabular-nums">
+            {summary.total_animals} hayvan · {summary.available_shares_total} boş
+            hisse
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-[#DCE3DF] bg-white p-5">
+          <div className="text-sm text-[#4E5D55]">Toplam Satış Tutarı</div>
+          <div className="mt-2 text-2xl font-extrabold text-[#111915] tabular-nums">
+            {formatCurrency(summary.total_agreed_revenue)}
+          </div>
+          <div className="mt-1 text-sm text-[#4E5D55] tabular-nums">
+            {summary.active_sales_count} aktif müşteri kaydı
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-[#DCE3DF] bg-white p-5">
+          <div className="text-sm text-[#4E5D55]">Tahsil Edilen (Kapora)</div>
+          <div className="mt-2 text-2xl font-extrabold text-[#15803D] tabular-nums">
+            {formatCurrency(summary.total_collected_amount)}
+          </div>
+          <div className="mt-1 text-sm text-[#4E5D55]">
+            Alınan toplam ödeme
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-[#DCE3DF] bg-white p-5">
+          <div className="text-sm text-[#4E5D55]">Kalan Alacak</div>
+          <div className="mt-2 text-2xl font-extrabold text-[#B91C1C] tabular-nums">
+            {formatCurrency(summary.total_remaining_amount)}
+          </div>
+          <div className="mt-1 text-sm text-[#4E5D55] tabular-nums">
+            {summary.scheduled_slaughter_count} kesimli ·{" "}
+            {summary.live_delivery_count} canlı teslim
+          </div>
+        </div>
+      </section>
+
+      <div className="grid gap-6 lg:grid-cols-12">
+        <section className="rounded-2xl border border-[#DCE3DF] bg-white lg:col-span-8">
+          <div className="flex items-center justify-between border-b border-[#DCE3DF] px-5 py-4">
+            <h2 className="text-base font-bold text-[#111915]">
+              Son satışlar ve müşteri atamaları
+            </h2>
+            <Link
+              href="/panel/satislar"
+              className="inline-flex items-center gap-1 text-sm font-semibold text-[#14532D] hover:underline"
+            >
+              Tüm satışlar
+              <ArrowRight className="h-4 w-4" />
+            </Link>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[660px] text-left text-sm">
+              <thead className="border-b border-[#DCE3DF] bg-[#F6F8F7] text-[#4E5D55]">
+                <tr>
+                  <th className="px-5 py-3 font-semibold">Müşteri / Belge</th>
+                  <th className="px-4 py-3 font-semibold">
+                    Kurban / Kesim Planı
+                  </th>
+                  <th className="px-4 py-3 font-semibold text-right">Ödenen</th>
+                  <th className="px-4 py-3 font-semibold text-right">Kalan</th>
+                  <th className="px-4 py-3 font-semibold text-right">İşlem</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#EDF2EF]">
+                {recentSales.map((sale) => {
+                  const shareLabel =
+                    sale.animal.sale_mode === "tekil"
+                      ? "Tam Kurban"
+                      : `${sale.share_count}/${sale.animal.total_shares} Hisse`;
+                  const waHref = buildCustomerWhatsAppLink({
+                    phone: sale.customer.phone,
+                    businessName: settings.business_name,
+                    customerName: sale.customer.full_name,
+                    saleCode: sale.sale_code,
+                    earTagNo: sale.animal.ear_tag_no,
+                    shareLabel,
+                    deliveryType: sale.delivery_type,
+                    slaughterDay: sale.animal.slaughter_day,
+                    slaughterOrderNo: sale.animal.slaughter_order_no,
+                    computedSlaughterTime: sale.computed_slaughter_time,
+                    agreedPrice: sale.agreed_price,
+                    paidAmount: sale.paid_amount,
+                    remainingAmount: sale.remaining_amount,
+                    baseUrl,
+                  });
+
+                  return (
+                    <tr key={sale.id} className="hover:bg-[#F6F8F7]/60">
+                      <td className="px-5 py-3.5">
+                        <div className="font-semibold text-[#111915]">
+                          {sale.customer.full_name}
+                        </div>
+                        <div className="text-xs text-[#4E5D55] tabular-nums">
+                          {sale.sale_code} · {shareLabel}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <div className="flex flex-wrap items-center gap-1.5 font-medium text-[#111915] tabular-nums">
+                          <span>{sale.animal.ear_tag_no}</span>
+                          <span
+                            className={`rounded border px-1.5 py-0.5 text-[11px] font-semibold ${getDeliveryTypeTone(sale.delivery_type)}`}
+                          >
+                            {DELIVERY_TYPE_SHORT[sale.delivery_type]}
+                          </span>
+                        </div>
+                        <div className="mt-0.5 text-xs text-[#4E5D55] tabular-nums">
+                          {sale.delivery_type === "canli_teslim"
+                            ? "Kesim sırasına girmez"
+                            : `${sale.animal.slaughter_day}. Gün #${sale.animal.slaughter_order_no ?? "-"} · ${sale.computed_slaughter_time}`}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3.5 text-right font-semibold text-[#15803D] tabular-nums">
+                        {formatCurrency(sale.paid_amount)}
+                      </td>
+                      <td
+                        className={`px-4 py-3.5 text-right font-bold tabular-nums ${
+                          sale.remaining_amount > 0
+                            ? "text-[#B91C1C]"
+                            : "text-[#15803D]"
+                        }`}
+                      >
+                        {formatCurrency(sale.remaining_amount)}
+                      </td>
+                      <td className="px-4 py-3.5 text-right">
+                        <div className="inline-flex items-center gap-2">
+                          <Link
+                            href={`/belge/${sale.id}`}
+                            className="inline-flex items-center gap-1 rounded-lg border border-[#DCE3DF] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#111915] transition-colors duration-150 hover:bg-[#EDF2EF]"
+                          >
+                            <FileText className="h-3.5 w-3.5 text-[#14532D]" />
+                            PDF
+                          </Link>
+                          <a
+                            href={waHref}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 rounded-lg border border-[#BBF7D0] bg-[#ECFDF3] px-2.5 py-1.5 text-xs font-semibold text-[#14532D] transition-colors duration-150 hover:bg-[#DCFCE7]"
+                            title="WhatsApp mesajı gönder"
+                          >
+                            <MessageCircle className="h-3.5 w-3.5" />
+                            WP
+                          </a>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section className="flex flex-col justify-between rounded-2xl border border-[#DCE3DF] bg-white lg:col-span-4">
+          <div>
+            <div className="flex items-center justify-between border-b border-[#DCE3DF] px-5 py-4">
+              <h2 className="text-base font-bold text-[#111915]">
+                Satışa açık kurbanlıklar
+              </h2>
+              <Link
+                href="/panel/kurbanliklar"
+                className="text-sm font-semibold text-[#14532D] hover:underline"
+              >
+                Tümü
+              </Link>
+            </div>
+
+            <div className="divide-y divide-[#EDF2EF]">
+              {openAnimals.length === 0 ? (
+                <div className="p-5 text-sm text-[#4E5D55]">
+                  Tüm kurbanlıkların hisseleri doldu.
+                </div>
+              ) : (
+                openAnimals.map((animal) => {
+                  const pct = Math.round(
+                    (animal.sold_shares / animal.total_shares) * 100
+                  );
+                  return (
+                    <div key={animal.id} className="p-4">
+                      <div className="flex items-center justify-between gap-3">
+                        <div>
+                          <div className="font-bold text-[#111915] tabular-nums">
+                            {animal.ear_tag_no}
+                          </div>
+                          <div className="text-xs text-[#4E5D55]">
+                            {animal.breed} ·{" "}
+                            {animal.live_weight_kg
+                              ? `${animal.live_weight_kg} kg`
+                              : "Kilo girilmedi"}
+                          </div>
+                        </div>
+                        <Link
+                          href={`/panel/satislar?yeni=1&animalId=${animal.id}`}
+                          className="shrink-0 rounded-lg bg-[#EDF2EF] px-3 py-1.5 text-xs font-semibold text-[#14532D] transition-colors duration-150 hover:bg-[#DCE7E0]"
+                        >
+                          Müşteriye Ata
+                        </Link>
+                      </div>
+
+                      <div className="mt-2.5 flex items-center justify-between text-xs text-[#4E5D55] tabular-nums">
+                        <span>
+                          {animal.sold_shares} / {animal.total_shares} hisse dolu
+                          ({animal.available_shares} boş)
+                        </span>
+                        <span className="font-semibold text-[#111915]">
+                          {formatCurrency(animal.share_price)} / hisse
+                        </span>
+                      </div>
+                      <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-[#EDF2EF]">
+                        <div
+                          className="h-full rounded-full bg-[#14532D]"
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+
+          <div className="border-t border-[#DCE3DF] p-4">
+            <Link
+              href="/panel/kesim-sirasi"
+              className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#DCE3DF] bg-[#F6F8F7] px-4 py-2.5 text-sm font-semibold text-[#111915] transition-colors duration-150 hover:bg-[#EDF2EF]"
+            >
+              <ListOrdered className="h-4 w-4 text-[#14532D]" />
+              Kesim Sırası ve Saat Planı
+            </Link>
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}

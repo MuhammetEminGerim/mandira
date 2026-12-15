@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120" role="img" aria-label="Çiftlik Logosu">
+  <rect x="4" y="4" width="112" height="112" rx="22" fill="#14532D"/>
+  <rect x="11" y="11" width="98" height="98" rx="16" fill="none" stroke="#BBF7D0" stroke-width="2" stroke-opacity="0.65"/>
+  <path d="M28 74 C40 58, 56 54, 60 54 C64 54, 80 58, 92 74" fill="none" stroke="#BBF7D0" stroke-width="2.5" stroke-linecap="round"/>
+  <path d="M35 82 L85 82" stroke="#86EFAC" stroke-width="2" stroke-linecap="round"/>
+  <path d="M44 50 C44 37, 51 31, 60 31 C69 31, 76 37, 76 50" fill="none" stroke="#FFFFFF" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M42 40 C36 37, 34 32, 37 28" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/>
+  <path d="M78 40 C84 37, 86 32, 83 28" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/>
+  <circle cx="53" cy="44" r="2.2" fill="#FFFFFF"/>
+  <circle cx="67" cy="44" r="2.2" fill="#FFFFFF"/>
+  <text x="60" y="98" text-anchor="middle" fill="#FFFFFF" font-family="system-ui, -apple-system, sans-serif" font-size="13" font-weight="800" letter-spacing="1.5">MANDIRA</text>
+</svg>
