@@ -367,6 +367,16 @@ $$;
 
 grant execute on function public.inquire_kurban_status(text) to anon, authenticated, service_role;
 
+-- 9b) Data API / Role İzinleri (Yeni Supabase projelerinde 42501 permission denied önlemi)
+grant usage on schema public to anon, authenticated, service_role;
+grant all privileges on all tables in schema public to service_role;
+grant all privileges on all sequences in schema public to service_role;
+grant all privileges on all routines in schema public to service_role;
+
+grant select, insert, update on public.animals, public.customers, public.sales, public.payments, public.whatsapp_logs to authenticated;
+grant select, update on public.staff_profiles, public.mandira_settings to authenticated;
+grant select on public.mandira_settings to anon;
+
 -- 10) Kurban Fotoğrafları ve Çiftlik Logosu için Storage Bucket ve Politikaları
 insert into storage.buckets (id, name, public)
 values ('animal-photos', 'animal-photos', true)

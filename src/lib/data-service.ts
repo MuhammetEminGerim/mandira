@@ -185,20 +185,29 @@ async function readStore(): Promise<MandiraStore> {
       ]);
 
       if (
-        !animalsRes.error &&
-        !customersRes.error &&
-        !salesRes.error &&
-        !paymentsRes.error
+        animalsRes.error ||
+        customersRes.error ||
+        salesRes.error ||
+        paymentsRes.error
       ) {
-        return normalizeStore({
-          animals: (animalsRes.data ?? []) as Animal[],
-          customers: (customersRes.data ?? []) as Customer[],
-          sales: (salesRes.data ?? []) as Sale[],
-          payments: (paymentsRes.data ?? []) as Payment[],
-          settings: normalizeSettings(settingsRes.data as Partial<MandiraSettings> | null),
-          whatsapp_logs: (logsRes.data ?? []) as WhatsAppLog[],
-        });
+        const firstErr =
+          animalsRes.error ||
+          customersRes.error ||
+          salesRes.error ||
+          paymentsRes.error;
+        throw new Error(
+          `Supabase veritabanı okunamadı: ${firstErr?.message ?? "Bilinmeyen hata"}`
+        );
       }
+
+      return normalizeStore({
+        animals: (animalsRes.data ?? []) as Animal[],
+        customers: (customersRes.data ?? []) as Customer[],
+        sales: (salesRes.data ?? []) as Sale[],
+        payments: (paymentsRes.data ?? []) as Payment[],
+        settings: normalizeSettings(settingsRes.data as Partial<MandiraSettings> | null),
+        whatsapp_logs: (logsRes.data ?? []) as WhatsAppLog[],
+      });
     }
   }
   return readLocalStore();
@@ -619,6 +628,13 @@ export async function updateAnimal(
         .select("*")
         .single();
       if (error) throw new Error(error.message);
+      if (nextSaleMode === "tekil") {
+        await supabase
+          .from("sales")
+          .update({ delivery_type: nextDeliveryType })
+          .eq("animal_id", id)
+          .neq("sale_status", "iptal");
+      }
       return data as Animal;
     }
   }

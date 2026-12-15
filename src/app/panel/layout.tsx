@@ -128,19 +128,30 @@ function PanelShell({ children }: { children: React.ReactNode }) {
       </header>
 
       <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
-        {snapshot && !snapshot.meta.supabase_connected ? (
+        {snapshot ? (
           <div className="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#DCE3DF] bg-white px-4 py-2.5 text-sm text-[#4E5D55]">
-            <span>
-              Çalışma modu: <strong className="text-[#111915]">Yerel Demo Veritabanı</strong> (tüm
-              eklemeler anında kaydedilir; arkadaşınızın Supabase bilgilerini{" "}
-              <Link
-                href="/panel/ayarlar"
-                className="font-semibold text-[#14532D] underline underline-offset-2"
-              >
-                Ayarlar
-              </Link>{" "}
-              bölümünden bağlayabilirsiniz).
-            </span>
+            {snapshot.meta.supabase_connected ? (
+              <span>
+                Veritabanı:{" "}
+                <strong className="text-[#14532D]">
+                  Supabase Bulut Bağlı (Canlı Ortak Veritabanı)
+                </strong>
+              </span>
+            ) : (
+              <span>
+                Çalışma modu:{" "}
+                <strong className="text-[#111915]">Yerel Demo Veritabanı</strong>{" "}
+                (tüm eklemeler anında kaydedilir; arkadaşınızın Supabase
+                bilgilerini{" "}
+                <Link
+                  href="/panel/ayarlar"
+                  className="font-semibold text-[#14532D] underline underline-offset-2"
+                >
+                  Ayarlar
+                </Link>{" "}
+                bölümünden bağlayabilirsiniz).
+              </span>
+            )}
             <span className="tabular-nums font-medium text-[#111915]">
               Kayıt yapan: {staffName}
             </span>
