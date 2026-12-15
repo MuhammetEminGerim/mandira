@@ -57,9 +57,12 @@ export default function BelgePage() {
   const reloadData = useCallback(async () => {
     if (!saleId) return;
     try {
-      const res = await fetch(`/api/sales/${encodeURIComponent(saleId)}`, {
-        cache: "no-store",
-      });
+      const res = await fetch(
+        `/api/public/document/${encodeURIComponent(saleId)}`,
+        {
+          cache: "no-store",
+        }
+      );
       const json = (await res.json()) as {
         sale?: SaleWithDetails;
         settings?: MandiraSettings;
@@ -80,7 +83,9 @@ export default function BelgePage() {
   useEffect(() => {
     if (!saleId) return;
     let active = true;
-    fetch(`/api/sales/${encodeURIComponent(saleId)}`, { cache: "no-store" })
+    fetch(`/api/public/document/${encodeURIComponent(saleId)}`, {
+      cache: "no-store",
+    })
       .then(async (res) => {
         const json = (await res.json()) as {
           sale?: SaleWithDetails;

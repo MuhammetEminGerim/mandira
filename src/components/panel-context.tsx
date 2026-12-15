@@ -6,25 +6,32 @@ import {
   useContext,
   useEffect,
   useState,
-  useSyncExternalStore,
 } from "react";
-import type { AdminSnapshot } from "@/types/mandira";
+import { useRouter } from "next/navigation";
+import type { AdminSnapshot, PanelSessionUser } from "@/types/mandira";
 
 interface PanelContextValue {
   snapshot: AdminSnapshot | null;
+  user: PanelSessionUser | null;
   loading: boolean;
   error: string | null;
-  staffName: string;
-  setStaffName: (name: string) => void;
   refresh: () => Promise<void>;
+  logout: () => Promise<void>;
 }
 
 const PanelContext = createContext<PanelContextValue | null>(null);
 
-const STAFF_STORAGE_KEY = "mandira_active_staff_name";
+class UnauthorizedError extends Error {
+  constructor() {
+    super("Oturum süresi doldu. Yeniden giriş yapın.");
+  }
+}
 
 async function fetchStoreSnapshot(): Promise<AdminSnapshot> {
   const res = await fetch("/api/store", { cache: "no-store" });
+  if (res.status === 401) {
+    throw new UnauthorizedError();
+  }
   const data = (await res.json()) as AdminSnapshot & { error?: string };
   if (!res.ok) {
     throw new Error(data.error || "Panel verileri yüklenemedi.");
@@ -32,42 +39,12 @@ async function fetchStoreSnapshot(): Promise<AdminSnapshot> {
   return data;
 }
 
-const staffListeners = new Set<() => void>();
-
-function subscribeStaff(listener: () => void) {
-  staffListeners.add(listener);
-  return () => {
-    staffListeners.delete(listener);
-  };
-}
-
-function getClientStaffName(): string {
-  try {
-    const saved = window.localStorage.getItem(STAFF_STORAGE_KEY);
-    return saved && saved.trim() ? saved.trim() : "Ahmet";
-  } catch {
-    return "Ahmet";
-  }
-}
-
 export function PanelProvider({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
   const [snapshot, setSnapshot] = useState<AdminSnapshot | null>(null);
+  const [user, setUser] = useState<PanelSessionUser | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const staffName = useSyncExternalStore(
-    subscribeStaff,
-    getClientStaffName,
-    () => "Ahmet"
-  );
-
-  const setStaffName = useCallback((name: string) => {
-    try {
-      window.localStorage.setItem(STAFF_STORAGE_KEY, name);
-    } catch {
-      // Ignore storage access errors
-    }
-    staffListeners.forEach((listener) => listener());
-  }, []);
 
   const refresh = useCallback(async () => {
     try {
@@ -75,35 +52,61 @@ export function PanelProvider({ children }: { children: React.ReactNode }) {
       setSnapshot(data);
       setError(null);
     } catch (err) {
+      if (err instanceof UnauthorizedError) {
+        router.replace("/panel/giris");
+        return;
+      }
       setError(err instanceof Error ? err.message : "Bağlantı hatası.");
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [router]);
 
   useEffect(() => {
     let active = true;
-    fetchStoreSnapshot()
-      .then((data) => {
+
+    Promise.all([
+      fetchStoreSnapshot(),
+      fetch("/api/auth/me", { cache: "no-store" })
+        .then(async (res) => {
+          if (!res.ok) return null;
+          const json = (await res.json()) as { user?: PanelSessionUser };
+          return json.user ?? null;
+        })
+        .catch(() => null),
+    ])
+      .then(([data, me]) => {
         if (!active) return;
         setSnapshot(data);
+        setUser(me);
         setError(null);
       })
       .catch((err) => {
         if (!active) return;
+        if (err instanceof UnauthorizedError) {
+          router.replace("/panel/giris");
+          return;
+        }
         setError(err instanceof Error ? err.message : "Bağlantı hatası.");
       })
       .finally(() => {
         if (active) setLoading(false);
       });
+
     return () => {
       active = false;
     };
-  }, []);
+  }, [router]);
+
+  const logout = useCallback(async () => {
+    await fetch("/api/auth/logout", { method: "POST" });
+    router.replace("/panel/giris");
+    router.refresh();
+  }, [router]);
 
   return (
     <PanelContext.Provider
-      value={{ snapshot, loading, error, staffName, setStaffName, refresh }}
+      value={{ snapshot, user, loading, error, refresh, logout }}
     >
       {children}
     </PanelContext.Provider>

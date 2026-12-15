@@ -12,9 +12,9 @@ interface ChatBubble {
 }
 
 const SAMPLE_PROMPTS = [
-  { label: "TC ile sorgula", text: "10482910482" },
-  { label: "Belge kodu ile", text: "KRB-2026-103" },
-  { label: "Sadece 'Sıra kaçta?'", text: "Selam, kurban sıramız kaçta?" },
+  { label: "Belge kodu ile", text: "KRB-2026-101" },
+  { label: "Sadece kesim belgesi", text: "KRB-2026-103" },
+  { label: "Hisseli kayıt", text: "KRB-2026-104" },
 ];
 
 export default function WhatsAppBotPage() {
@@ -28,7 +28,7 @@ export default function WhatsAppBotPage() {
     {
       id: "welcome",
       sender: "bot",
-      text: "WhatsApp Bot Simülatörü hazır. Müşteri gibi 11 haneli TC Kimlik No, belge kodu (KRB-2026-101) veya 'Sıra kaçta?' yazıp otomatik yanıtı anında test edebilirsiniz.",
+      text: "WhatsApp Bot Simülatörü hazır. Müşteri gibi belge numarası (örn. KRB-2026-101) yazıp otomatik yanıtı anında test edebilirsiniz.",
     },
   ]);
 
@@ -89,7 +89,7 @@ export default function WhatsAppBotPage() {
             Otomatik WhatsApp Botu ve Simülatör
           </h1>
           <p className="mt-1 text-sm text-[#4E5D55]">
-            Müşteri WhatsApp&apos;tan TC Kimlik No, Belge Kodu veya mesaj
+            Müşteri WhatsApp&apos;tan Belge Numarası (KRB-2026-...) veya mesaj
             attığında Meta WhatsApp Cloud API üzerinden otomatik durum yanıtı
             gönderilir
           </p>
@@ -183,7 +183,7 @@ export default function WhatsAppBotPage() {
                 type="text"
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
-                placeholder="TC Kimlik No (10482910482) veya mesaj yazın..."
+                placeholder="Belge No (örn. KRB-2026-101) yazın..."
                 className="flex-1 rounded-xl border border-[#C6D2CB] px-3.5 py-2.5 text-sm focus:border-[#14532D] focus:outline-none"
               />
               <button

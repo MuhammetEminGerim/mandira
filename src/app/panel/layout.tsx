@@ -8,6 +8,7 @@ import {
   ExternalLink,
   LayoutDashboard,
   ListOrdered,
+  LogOut,
   MessageSquare,
   Settings,
   UserCheck,
@@ -27,11 +28,10 @@ const NAV_ITEMS = [
 ];
 
 const MOBILE_NAV_ITEMS = NAV_ITEMS.slice(0, 5);
-const STAFF_PRESETS = ["Ahmet", "Mehmet", "Mustafa", "Ali"];
 
 function PanelShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { snapshot, staffName, setStaffName } = usePanel();
+  const { snapshot, user, logout } = usePanel();
 
   return (
     <div className="min-h-screen bg-[#F6F8F7] pb-20 text-[#111915] md:pb-8">
@@ -73,21 +73,17 @@ function PanelShell({ children }: { children: React.ReactNode }) {
           </div>
 
           <div className="flex items-center gap-2">
-            <label className="hidden items-center gap-1.5 rounded-lg border border-[#DCE3DF] bg-[#F6F8F7] px-2.5 py-1.5 text-sm sm:inline-flex">
+            <div className="hidden items-center gap-1.5 rounded-lg border border-[#DCE3DF] bg-[#F6F8F7] px-2.5 py-1.5 text-sm sm:inline-flex">
               <UserCheck className="h-4 w-4 text-[#14532D]" />
-              <span className="sr-only">Aktif kullanıcı</span>
-              <select
-                value={staffName}
-                onChange={(e) => setStaffName(e.target.value)}
-                className="bg-transparent text-sm font-semibold text-[#111915] focus:outline-none"
-              >
-                {STAFF_PRESETS.map((person) => (
-                  <option key={person} value={person}>
-                    {person}
-                  </option>
-                ))}
-              </select>
-            </label>
+              <span className="font-semibold text-[#111915]">
+                {user?.display_name ?? "..."}
+              </span>
+              {user?.role === "admin" ? (
+                <span className="rounded bg-[#14532D]/10 px-1.5 py-0.5 text-[10px] font-bold uppercase text-[#14532D]">
+                  Admin
+                </span>
+              ) : null}
+            </div>
 
             <PwaInstallButton />
 
@@ -99,6 +95,16 @@ function PanelShell({ children }: { children: React.ReactNode }) {
               <ExternalLink className="h-4 w-4 text-[#14532D]" />
               <span className="hidden xl:inline">Müşteri Ekranı</span>
             </Link>
+
+            <button
+              type="button"
+              onClick={logout}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#DCE3DF] bg-white px-3 py-1.5 text-sm font-medium text-[#B91C1C] transition-colors duration-150 hover:bg-red-50"
+              title="Çıkış Yap"
+            >
+              <LogOut className="h-4 w-4" />
+              <span className="hidden sm:inline">Çıkış</span>
+            </button>
           </div>
         </div>
 
@@ -153,7 +159,7 @@ function PanelShell({ children }: { children: React.ReactNode }) {
               </span>
             )}
             <span className="tabular-nums font-medium text-[#111915]">
-              Kayıt yapan: {staffName}
+              Kayıt yapan: {user?.display_name ?? "-"}
             </span>
           </div>
         ) : null}
@@ -193,6 +199,13 @@ export default function PanelLayout({
 }: {
   children: React.ReactNode;
 }) {
+  const pathname = usePathname();
+
+  // Giriş ekranı panel kabuğu ve veri sağlayıcısı olmadan gösterilir.
+  if (pathname === "/panel/giris") {
+    return <>{children}</>;
+  }
+
   return (
     <PanelProvider>
       <PanelShell>{children}</PanelShell>

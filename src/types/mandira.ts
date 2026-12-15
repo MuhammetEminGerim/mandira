@@ -132,8 +132,17 @@ export interface MandiraStore {
   whatsapp_logs: WhatsAppLog[];
 }
 
+export type PanelUserRole = "admin" | "staff";
+
+export interface PanelSessionUser {
+  username: string;
+  display_name: string;
+  role: PanelUserRole;
+}
+
 export interface DashboardSummary {
   total_animals: number;
+  sold_animals_count: number;
   buyukbas_count: number;
   kucukbas_count: number;
   total_shares_capacity: number;
@@ -194,4 +203,26 @@ export interface PublicInquiryResponse {
     logo_url: string | null;
   };
   results: PublicInquiryRecord[];
+}
+
+export interface PublicSlaughterScheduleItem {
+  animal_id: string;
+  ear_tag_no: string;
+  species: AnimalSpecies;
+  breed: string;
+  delivery_type: DeliveryType;
+  slaughter_day: number;
+  slaughter_order_no: number | null;
+  computed_slaughter_time: string;
+  slaughter_status: SlaughterStatus;
+}
+
+export interface PublicOverviewResponse {
+  settings: {
+    business_name: string;
+    business_phone: string;
+    business_address: string;
+    logo_url: string | null;
+  };
+  schedule: PublicSlaughterScheduleItem[];
 }

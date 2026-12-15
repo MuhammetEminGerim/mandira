@@ -1,11 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import {
-  extractDigits,
-  maskTcNo,
-  normalizePhoneKey,
-} from "@/lib/format";
+import { extractDigits, maskTcNo } from "@/lib/format";
 import { createInitialSeedStore } from "@/lib/seed-data";
 import {
   calculateEstimatedSlaughterTime,
@@ -31,6 +27,7 @@ import type {
   PaymentType,
   PublicInquiryRecord,
   PublicInquiryResponse,
+  PublicOverviewResponse,
   Sale,
   SaleMode,
   SaleStatus,
@@ -321,9 +318,11 @@ function buildSnapshotFromStore(store: MandiraStore): AdminSnapshot {
     .filter((item): item is SaleWithDetails => item !== null);
 
   const activeSales = sales.filter((s) => s.sale_status !== "iptal");
+  const soldAnimalIds = new Set(activeSales.map((s) => s.animal_id));
 
   const summary: DashboardSummary = {
     total_animals: animals.length,
+    sold_animals_count: soldAnimalIds.size,
     buyukbas_count: animals.filter((a) => a.species === "buyukbas").length,
     kucukbas_count: animals.filter((a) => a.species === "kucukbas").length,
     total_shares_capacity: animals.reduce((acc, a) => acc + a.total_shares, 0),
@@ -1283,9 +1282,7 @@ export async function inquireCustomerStatus(
   rawQuery: string
 ): Promise<PublicInquiryResponse> {
   const snapshot = await getAdminSnapshot();
-  const clean = (rawQuery ?? "").trim();
-  const digits = extractDigits(clean);
-  const phoneKey = normalizePhoneKey(clean);
+  const clean = (rawQuery ?? "").trim().toUpperCase();
 
   const settingsSummary = {
     business_name: snapshot.settings.business_name,
@@ -1298,18 +1295,10 @@ export async function inquireCustomerStatus(
     return { query: clean, settings: settingsSummary, results: [] };
   }
 
+  // Müşteri sorgulama yalnızca belge numarası (örn. KRB-2026-101) ile yapılır.
   const matched = snapshot.sales.filter((sale) => {
     if (sale.sale_status === "iptal") return false;
-    if (sale.sale_code.toUpperCase() === clean.toUpperCase()) return true;
-    if (sale.animal.ear_tag_no.toUpperCase() === clean.toUpperCase()) return true;
-    if (digits.length === 11 && sale.customer.tc_no === digits) return true;
-    if (
-      phoneKey.length === 10 &&
-      normalizePhoneKey(sale.customer.phone) === phoneKey
-    ) {
-      return true;
-    }
-    return false;
+    return sale.sale_code.toUpperCase() === clean;
   });
 
   const results: PublicInquiryRecord[] = matched.map((sale) => ({
@@ -1340,5 +1329,39 @@ export async function inquireCustomerStatus(
     query: clean,
     settings: settingsSummary,
     results,
+  };
+}
+
+export async function getPublicOverview(): Promise<PublicOverviewResponse> {
+  const snapshot = await getAdminSnapshot();
+
+  const schedule = snapshot.animals
+    .filter((animal) => animal.delivery_type !== "canli_teslim")
+    .map((animal) => ({
+      animal_id: animal.id,
+      ear_tag_no: animal.ear_tag_no,
+      species: animal.species,
+      breed: animal.breed,
+      delivery_type: animal.delivery_type,
+      slaughter_day: animal.slaughter_day,
+      slaughter_order_no: animal.slaughter_order_no,
+      computed_slaughter_time: animal.computed_slaughter_time,
+      slaughter_status: animal.slaughter_status,
+    }))
+    .sort((a, b) => {
+      if (a.slaughter_day !== b.slaughter_day) {
+        return a.slaughter_day - b.slaughter_day;
+      }
+      return (a.slaughter_order_no ?? 9999) - (b.slaughter_order_no ?? 9999);
+    });
+
+  return {
+    settings: {
+      business_name: snapshot.settings.business_name,
+      business_phone: snapshot.settings.business_phone,
+      business_address: snapshot.settings.business_address,
+      logo_url: snapshot.settings.logo_url,
+    },
+    schedule,
   };
 }

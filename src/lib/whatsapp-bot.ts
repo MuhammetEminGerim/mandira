@@ -9,18 +9,9 @@ import type { PublicInquiryRecord } from "@/types/mandira";
 function extractLookupToken(messageText: string): string | null {
   const trimmed = messageText.trim();
 
+  // Sorgulama yalnızca belge numarası (KRB-YYYY-NNN) ile yapılır.
   const codeMatch = trimmed.match(/\bKRB-\d{4}-\d+\b/i);
   if (codeMatch) return codeMatch[0].toUpperCase();
-
-  const tagMatch = trimmed.match(/\bTR-[A-Z0-9-]{4,}\b/i);
-  if (tagMatch) return tagMatch[0].toUpperCase();
-
-  const compactDigits = trimmed.replace(/[\s()-]+/g, "");
-  const tcMatch = compactDigits.match(/(?<!\d)(\d{11})(?!\d)/);
-  if (tcMatch) return tcMatch[1];
-
-  const phoneMatch = compactDigits.match(/(?<!\d)(0?5\d{9})(?!\d)/);
-  if (phoneMatch) return phoneMatch[1];
 
   return null;
 }
@@ -71,22 +62,7 @@ export async function processWhatsAppInquiry(params: {
     "http://localhost:3000";
 
   const token = extractLookupToken(params.messageText);
-
-  let inquiry = token ? await inquireCustomerStatus(token) : null;
-  if (!inquiry || inquiry.results.length === 0) {
-    if (params.senderPhone) {
-      const byPhone = await inquireCustomerStatus(params.senderPhone);
-      if (byPhone.results.length > 0) {
-        inquiry = byPhone;
-      } else if (!inquiry) {
-        inquiry = byPhone;
-      }
-    }
-  }
-
-  if (!inquiry) {
-    inquiry = await inquireCustomerStatus("");
-  }
+  const inquiry = await inquireCustomerStatus(token ?? "");
 
   let replyText: string;
   let matchedSaleCode: string | null = null;
@@ -105,11 +81,9 @@ export async function processWhatsAppInquiry(params: {
   } else {
     replyText = [
       `*${inquiry.settings.business_name}*`,
-      "Hoş geldiniz. Kurban kaydınızı, kesim sıranızı, tahmini kesim saatinizi ve kalan bakiyenizi öğrenmek için aşağıdakilerden birini yazın:",
+      "Hoş geldiniz. Kurban kaydınızı, kesim sıranızı, tahmini kesim saatinizi ve kalan bakiyenizi öğrenmek için belge numaranızı yazın:",
       "",
-      "- 11 haneli TC Kimlik Numaranız (örn: 10482910482)",
-      "- Belge Kodunuz (örn: KRB-2026-101)",
-      "- Kayıtlı Telefon Numaranız",
+      "- Belge Numaranız (örn: KRB-2026-101)",
       "",
       `Dijital sorgulama ekranı: ${baseUrl.replace(/\/$/, "")}/sorgula`,
     ].join("\n");

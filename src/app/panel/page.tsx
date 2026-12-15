@@ -77,15 +77,37 @@ export default function PanelDashboardPage() {
         </div>
       </div>
 
-      <section className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <section className="grid grid-cols-2 gap-4 lg:grid-cols-3">
         <div className="rounded-2xl border border-[#DCE3DF] bg-white p-5">
-          <div className="text-sm text-[#4E5D55]">Kurbanlık ve Hisse</div>
+          <div className="text-sm text-[#4E5D55]">
+            Toplam İşlenen (Kayıtlı) Mal
+          </div>
           <div className="mt-2 text-2xl font-extrabold text-[#111915] tabular-nums">
-            {summary.sold_shares_total} / {summary.total_shares_capacity} Hisse
+            {summary.total_animals} hayvan
           </div>
           <div className="mt-1 text-sm text-[#4E5D55] tabular-nums">
-            {summary.total_animals} hayvan · {summary.available_shares_total} boş
-            hisse
+            {summary.buyukbas_count} büyükbaş · {summary.kucukbas_count} küçükbaş
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-[#DCE3DF] bg-white p-5">
+          <div className="text-sm text-[#4E5D55]">Satılan Mal Sayısı</div>
+          <div className="mt-2 text-2xl font-extrabold text-[#111915] tabular-nums">
+            {summary.sold_animals_count} hayvan
+          </div>
+          <div className="mt-1 text-sm text-[#4E5D55] tabular-nums">
+            {summary.active_sales_count} aktif müşteri satış kaydı
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-[#DCE3DF] bg-white p-5">
+          <div className="text-sm text-[#4E5D55]">Total Hisse Sayısı</div>
+          <div className="mt-2 text-2xl font-extrabold text-[#111915] tabular-nums">
+            {summary.total_shares_capacity} hisse
+          </div>
+          <div className="mt-1 text-sm text-[#4E5D55] tabular-nums">
+            {summary.sold_shares_total} satılan ·{" "}
+            {summary.available_shares_total} boş hisse
           </div>
         </div>
 
@@ -94,23 +116,25 @@ export default function PanelDashboardPage() {
           <div className="mt-2 text-2xl font-extrabold text-[#111915] tabular-nums">
             {formatCurrency(summary.total_agreed_revenue)}
           </div>
-          <div className="mt-1 text-sm text-[#4E5D55] tabular-nums">
-            {summary.active_sales_count} aktif müşteri kaydı
+          <div className="mt-1 text-sm text-[#4E5D55]">
+            Tüm aktif satışların toplamı
           </div>
         </div>
 
         <div className="rounded-2xl border border-[#DCE3DF] bg-white p-5">
-          <div className="text-sm text-[#4E5D55]">Tahsil Edilen (Kapora)</div>
+          <div className="text-sm text-[#4E5D55]">Tahsil Edilen Tutar</div>
           <div className="mt-2 text-2xl font-extrabold text-[#15803D] tabular-nums">
             {formatCurrency(summary.total_collected_amount)}
           </div>
           <div className="mt-1 text-sm text-[#4E5D55]">
-            Alınan toplam ödeme
+            Kapora + ara ödemeler
           </div>
         </div>
 
         <div className="rounded-2xl border border-[#DCE3DF] bg-white p-5">
-          <div className="text-sm text-[#4E5D55]">Kalan Alacak</div>
+          <div className="text-sm text-[#4E5D55]">
+            Kalan Alınacak (Tahsil Edilecek) Tutar
+          </div>
           <div className="mt-2 text-2xl font-extrabold text-[#B91C1C] tabular-nums">
             {formatCurrency(summary.total_remaining_amount)}
           </div>

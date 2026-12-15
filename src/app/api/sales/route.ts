@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getPanelSessionUser } from "@/lib/auth";
 import { createSale, getAdminSnapshot } from "@/lib/data-service";
 
 export const dynamic = "force-dynamic";
@@ -16,7 +17,11 @@ export async function GET() {
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const created = await createSale(body);
+    const user = await getPanelSessionUser();
+    const created = await createSale({
+      ...body,
+      created_by_name: user?.display_name ?? body.created_by_name,
+    });
     return NextResponse.json({ sale: created }, { status: 201 });
   } catch (err) {
     const message =

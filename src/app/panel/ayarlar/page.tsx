@@ -368,7 +368,11 @@ function SettingsForm({
               <code className="font-semibold text-[#111915]">
                 supabase/migrations/0001_mandira_schema.sql
               </code>{" "}
-              dosyasını SQL Editor&apos;de çalıştırın.
+              ve{" "}
+              <code className="font-semibold text-[#111915]">
+                supabase/migrations/0002_inquiry_by_sale_code.sql
+              </code>{" "}
+              dosyalarını SQL Editor&apos;de çalıştırın.
             </li>
             <li>
               <code>.env.example</code> içindeki Supabase ve Meta WhatsApp

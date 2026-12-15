@@ -48,7 +48,7 @@ const DELIVERY_OPTIONS: DeliveryType[] = [
 
 function SatislarContent() {
   const searchParams = useSearchParams();
-  const { snapshot, loading, refresh, staffName } = usePanel();
+  const { snapshot, loading, refresh } = usePanel();
   const baseUrl = useSyncExternalStore(
     () => () => {},
     () => window.location.origin,
@@ -200,7 +200,6 @@ function SatislarContent() {
         deposit_amount: deposit,
         payment_method: paymentMethod,
         customer_signature: customerSignature,
-        created_by_name: staffName,
         notes: saleNotes || null,
       };
 
@@ -250,7 +249,6 @@ function SatislarContent() {
         body: JSON.stringify({
           amount: Number(payAmount) || 0,
           payment_method: payMethod,
-          received_by: staffName,
           note: payNote || null,
         }),
       });
