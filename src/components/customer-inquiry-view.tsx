@@ -9,6 +9,7 @@ import {
   Phone,
   Scissors,
   Search,
+  ShieldCheck,
 } from "lucide-react";
 import {
   formatCurrency,
@@ -121,29 +122,40 @@ export function CustomerInquiryView({
           className="absolute inset-0 bg-gradient-to-t from-[#09160F] via-[#09160F]/55 to-[#09160F]/50"
         />
 
-        {/* Sınırız şeffaf üst menü (Yalnızca marka ve iletişim; yönetim linki yok) */}
-        <header className="relative z-10 mx-auto flex h-20 w-full max-w-6xl items-center justify-between gap-4 px-4 sm:px-8">
-          <Link href="/" className="flex items-center gap-3">
+        {/* Sınırız şeffaf üst menü */}
+        <header className="relative z-10 mx-auto flex h-20 w-full max-w-6xl items-center justify-between gap-3 px-4 sm:px-8">
+          <Link href="/" className="flex min-w-0 items-center gap-2.5 sm:gap-3">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={logoSrc}
               alt={businessName}
-              className="h-10 w-10 rounded-xl border border-white/25 bg-white object-contain p-0.5"
+              className="h-10 w-10 shrink-0 rounded-xl border border-white/25 bg-white object-contain p-0.5"
             />
-            <span className="text-lg font-extrabold tracking-tight text-white sm:text-xl">
+            <span className="truncate text-base font-extrabold tracking-tight text-white sm:text-xl">
               {businessName}
             </span>
           </Link>
 
-          {settings?.business_phone ? (
-            <a
-              href={`tel:${settings.business_phone.replace(/\s+/g, "")}`}
-              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-white/25 bg-white/10 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur-sm transition-colors duration-150 hover:bg-white/20 tabular-nums sm:gap-2 sm:px-4 sm:py-2 sm:text-sm"
+          <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
+            {settings?.business_phone ? (
+              <a
+                href={`tel:${settings.business_phone.replace(/\s+/g, "")}`}
+                aria-label={`Telefon: ${settings.business_phone}`}
+                className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-white/25 bg-white/10 px-2.5 py-2 text-xs font-semibold text-white backdrop-blur-sm transition-colors duration-150 hover:bg-white/20 tabular-nums sm:gap-2 sm:px-3.5 sm:text-sm"
+              >
+                <Phone className="h-4 w-4 shrink-0 text-[#86EFAC]" />
+                <span className="hidden md:inline">{settings.business_phone}</span>
+              </a>
+            ) : null}
+
+            <Link
+              href="/panel"
+              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-white px-3.5 py-2 text-xs font-bold text-[#14532D] shadow-sm transition-colors duration-150 hover:bg-[#ECFDF3] sm:px-4 sm:text-sm"
             >
-              <Phone className="h-3.5 w-3.5 shrink-0 text-[#86EFAC] sm:h-4 sm:w-4" />
-              <span>{settings.business_phone}</span>
-            </a>
-          ) : null}
+              <ShieldCheck className="h-4 w-4 shrink-0" />
+              <span>Yönetim Paneli</span>
+            </Link>
+          </div>
         </header>
 
         {/* Alt ufuk çizgisinde tipografik başlık ve tek satır Belge No sorgu çubuğu */}
