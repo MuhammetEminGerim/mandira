@@ -16,6 +16,7 @@ interface PanelContextValue {
   loading: boolean;
   error: string | null;
   refresh: () => Promise<void>;
+  switchActor: (actorId: string) => Promise<void>;
   logout: () => Promise<void>;
 }
 
@@ -98,6 +99,39 @@ export function PanelProvider({ children }: { children: React.ReactNode }) {
     };
   }, [router]);
 
+  const switchActor = useCallback(
+    async (actorId: string) => {
+      try {
+        const res = await fetch("/api/auth/actor", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ actor_id: actorId }),
+        });
+        if (res.status === 401) {
+          router.replace("/panel/giris");
+          return;
+        }
+        const data = (await res.json()) as {
+          user?: PanelSessionUser;
+          error?: string;
+        };
+        if (!res.ok || !data.user) {
+          throw new Error(data.error || "Kullanıcı değiştirilemedi.");
+        }
+        setUser(data.user);
+        setError(null);
+        try {
+          window.localStorage.setItem("mandira_last_actor_id", data.user.id);
+        } catch {
+          // Ignore storage errors.
+        }
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Kullanıcı değiştirilemedi.");
+      }
+    },
+    [router]
+  );
+
   const logout = useCallback(async () => {
     await fetch("/api/auth/logout", { method: "POST" });
     router.replace("/panel/giris");
@@ -106,7 +140,7 @@ export function PanelProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <PanelContext.Provider
-      value={{ snapshot, user, loading, error, refresh, logout }}
+      value={{ snapshot, user, loading, error, refresh, switchActor, logout }}
     >
       {children}
     </PanelContext.Provider>

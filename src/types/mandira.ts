@@ -134,9 +134,12 @@ export interface MandiraStore {
 
 export type PanelUserRole = "admin" | "staff";
 
-export interface PanelSessionUser {
-  username: string;
+export interface PanelActor {
+  id: string;
   display_name: string;
+}
+
+export interface PanelSessionUser extends PanelActor {
   role: PanelUserRole;
 }
 

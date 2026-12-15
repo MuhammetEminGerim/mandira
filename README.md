@@ -9,10 +9,7 @@ iOS (iPhone Safari), Android (Chrome) ve PC üzerinden 3-4 aile üyesinin aynı 
 - **Kapora ve Kalan Ödeme Takibi:** Her satışta kapora, ara ödeme ve kalan tahsilat geçmişi tutulur; kalan miktar otomatik hesaplanır.
 - **Resmi A4 PDF Belge (`/belge/[saleId]`):** Müşteri bilgileri, kesim sırası, kurban küpe no ve fotoğrafı, verilen/kalan miktar, canlı takip QR kodu ve dijital/ıslak imza alanlarıyla tek tıkla PDF indirilebilir, yazdırılabilir ve WhatsApp'tan paylaşılabilir.
 - **Görselli Ana Menü ve Müşteri Sorgulama (`/` ve `/sorgula`):** Ana ekranda arka plan görselli karşılama menüsü, yalnızca **Belge No** (`KRB-2026-...`) ile kurban sorgulama ve müşteri isimlerini gizleyen özet kesim listesi (gün, sıra no, küpe no, ırk, tahmini kesim saati) yer alır. Ana ekranda yönetim paneli bağlantısı bulunmaz.
-- **Şifreli Yönetim Paneli (`/panel`):** Panele kullanıcı adı ve şifre ile giriş yapılır; oturum cihazda açık kalır. Satış ve tahsilat kayıtlarında işlemi yapan kullanıcının adı otomatik görünür. Varsayılan hesaplar:
-  - `admin` / `admin2026` (yönetici)
-  - `ahmet` / `ahmet2026`, `mehmet` / `mehmet2026`, `mustafa` / `mustafa2026`, `ali` / `ali2026`
-  - Canlı ortamda şifreler `PANEL_ADMIN_PASSWORD`, `PANEL_AHMET_PASSWORD`, `PANEL_MEHMET_PASSWORD`, `PANEL_MUSTAFA_PASSWORD`, `PANEL_ALI_PASSWORD` ortam değişkenleriyle değiştirilmelidir.
+- **Şifreli Yönetim Paneli (`/panel`):** Panele tek ortak şifre ile giriş yapılır; şifre doğrulandıktan sonra işlemi yapacak kişi seçilir (**Mustafa**, **Mehmet Onur**, **Serhat**). Seçim oturum boyunca aktif kalır, üst menüden değiştirilebilir ve satış/tahsilat kayıtlarında işlemi yapan kişi olarak görünür. Varsayılan şifre `yorukhanbesi2026` olup canlı ortamda `PANEL_SHARED_PASSWORD` ortam değişkeniyle değiştirilebilir.
 - **Meta WhatsApp Cloud API Botu (`/api/whatsapp/webhook`):** Gelen mesajlardaki belge numarasını (`KRB-2026-...`) eşleştirip durum yanıtı döner. Paneldeki **WhatsApp Bot** sekmesinde canlı test simülatörü bulunur.
 
 ## Yerel Çalıştırma
@@ -29,5 +26,5 @@ Varsayılan olarak hiçbir ortam değişkeni olmadan `data/local-db.json` ile ye
 1. Ücretsiz bir Supabase projesi oluşturun.
 2. `supabase/migrations/0001_mandira_schema.sql` ve ardından `supabase/migrations/0002_inquiry_by_sale_code.sql` dosyalarını Supabase SQL Editor içinde çalıştırın.
 3. `.env.example` dosyasındaki `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` ve `SUPABASE_SERVICE_ROLE_KEY` bilgilerini `.env.local` (veya Vercel Environment Variables) içine ekleyin.
-4. Panel girişi için `PANEL_SESSION_SECRET` ve kullanıcı şifrelerini (`PANEL_ADMIN_PASSWORD` vb.) Vercel ortam değişkenlerine ekleyin.
+4. Panel girişi için `PANEL_SESSION_SECRET` ve ortak panel şifresini (`PANEL_SHARED_PASSWORD`) Vercel ortam değişkenlerine ekleyin.
 5. Otomatik WhatsApp botu için Meta for Developers üzerinden Webhook URL'ini `https://<domain>/api/whatsapp/webhook` olarak tanımlayın ve `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` değişkenlerini ekleyin.

@@ -42,7 +42,7 @@ export default async function PanelLoginPage({
                 Yönetim Paneli Girişi
               </h1>
               <p className="mt-0.5 text-sm text-[#4E5D55]">
-                Yetkili aile ve personel erişimi
+                Tek şifre ile yetkili aile ve personel erişimi
               </p>
             </div>
           </div>
@@ -50,8 +50,9 @@ export default async function PanelLoginPage({
           <div className="mt-5 flex items-start gap-2 rounded-xl border border-[#DCE3DF] bg-[#F6F8F7] px-3.5 py-3 text-xs leading-relaxed text-[#4E5D55]">
             <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#14532D]" />
             <span>
-              Kullanıcı adınızla giriş yaptığınızda yaptığınız satış ve tahsilat
-              kayıtlarında adınız görünür. Oturumunuz bu cihazda açık kalır.
+              Panel şifresini girdikten sonra işlemi yapan kişiyi seçersiniz.
+              Seçtiğiniz isim satış ve tahsilat kayıtlarında görünür; oturumunuz
+              bu cihazda açık kalır.
             </span>
           </div>
 

@@ -1,73 +1,16 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 import { PANEL_SESSION_COOKIE, verifyPanelSession } from "@/lib/auth-token";
-import type { PanelSessionUser, PanelUserRole } from "@/types/mandira";
+import { findPanelActor } from "@/lib/panel-actors";
+import type { PanelSessionUser } from "@/types/mandira";
 
-interface PanelAccount extends PanelSessionUser {
-  password: string;
-}
+const DEFAULT_SHARED_PASSWORD = "yorukhanbesi2026";
 
-function envPassword(envKey: string, fallback: string): string {
-  const fromEnv = process.env[envKey];
-  return fromEnv && fromEnv.trim().length > 0 ? fromEnv.trim() : fallback;
-}
-
-/**
- * Varsayılan panel kullanıcıları.
- * Canlı ortamda şifreler .env.local / Vercel Environment Variables üzerinden
- * PANEL_ADMIN_PASSWORD, PANEL_AHMET_PASSWORD, ... ile değiştirilmelidir.
- */
-export function getPanelAccounts(): PanelAccount[] {
-  const accounts: Array<{
-    username: string;
-    display_name: string;
-    role: PanelUserRole;
-    envKey: string;
-    fallbackPassword: string;
-  }> = [
-    {
-      username: "admin",
-      display_name: "Admin",
-      role: "admin",
-      envKey: "PANEL_ADMIN_PASSWORD",
-      fallbackPassword: "admin2026",
-    },
-    {
-      username: "ahmet",
-      display_name: "Ahmet",
-      role: "staff",
-      envKey: "PANEL_AHMET_PASSWORD",
-      fallbackPassword: "ahmet2026",
-    },
-    {
-      username: "mehmet",
-      display_name: "Mehmet",
-      role: "staff",
-      envKey: "PANEL_MEHMET_PASSWORD",
-      fallbackPassword: "mehmet2026",
-    },
-    {
-      username: "mustafa",
-      display_name: "Mustafa",
-      role: "staff",
-      envKey: "PANEL_MUSTAFA_PASSWORD",
-      fallbackPassword: "mustafa2026",
-    },
-    {
-      username: "ali",
-      display_name: "Ali",
-      role: "staff",
-      envKey: "PANEL_ALI_PASSWORD",
-      fallbackPassword: "ali2026",
-    },
-  ];
-
-  return accounts.map((account) => ({
-    username: account.username,
-    display_name: account.display_name,
-    role: account.role,
-    password: envPassword(account.envKey, account.fallbackPassword),
-  }));
+function getSharedPassword(): string {
+  const fromEnv = process.env.PANEL_SHARED_PASSWORD;
+  return fromEnv && fromEnv.trim().length > 0
+    ? fromEnv.trim()
+    : DEFAULT_SHARED_PASSWORD;
 }
 
 function secureCompare(a: string, b: string): boolean {
@@ -76,24 +19,19 @@ function secureCompare(a: string, b: string): boolean {
   return timingSafeEqual(hashA, hashB);
 }
 
-export function authenticatePanelUser(
-  usernameInput: string,
-  passwordInput: string
-): PanelSessionUser | null {
-  const username = (usernameInput ?? "").trim().toLowerCase();
+export function authenticatePanelPassword(passwordInput: string): boolean {
   const password = passwordInput ?? "";
-  if (!username || !password) return null;
+  if (!password) return false;
+  return secureCompare(getSharedPassword(), password);
+}
 
-  const account = getPanelAccounts().find(
-    (item) => item.username.toLowerCase() === username
-  );
-  if (!account) return null;
-  if (!secureCompare(account.password, password)) return null;
-
+export function getPanelActor(actorId: string): PanelSessionUser | null {
+  const actor = findPanelActor(actorId);
+  if (!actor) return null;
   return {
-    username: account.username,
-    display_name: account.display_name,
-    role: account.role,
+    id: actor.id,
+    display_name: actor.display_name,
+    role: "staff",
   };
 }
 

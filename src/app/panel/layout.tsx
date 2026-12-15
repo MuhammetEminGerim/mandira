@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { PanelProvider, usePanel } from "@/components/panel-context";
 import { PwaInstallButton } from "@/components/pwa-install-modal";
+import { PANEL_ACTORS } from "@/lib/panel-actors";
 
 const NAV_ITEMS = [
   { href: "/panel", label: "Özet", icon: LayoutDashboard, exact: true },
@@ -31,7 +32,7 @@ const MOBILE_NAV_ITEMS = NAV_ITEMS.slice(0, 5);
 
 function PanelShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { snapshot, user, logout } = usePanel();
+  const { snapshot, user, switchActor, logout } = usePanel();
 
   return (
     <div className="min-h-screen bg-[#F6F8F7] pb-20 text-[#111915] md:pb-8">
@@ -73,17 +74,28 @@ function PanelShell({ children }: { children: React.ReactNode }) {
           </div>
 
           <div className="flex items-center gap-2">
-            <div className="hidden items-center gap-1.5 rounded-lg border border-[#DCE3DF] bg-[#F6F8F7] px-2.5 py-1.5 text-sm sm:inline-flex">
-              <UserCheck className="h-4 w-4 text-[#14532D]" />
-              <span className="font-semibold text-[#111915]">
-                {user?.display_name ?? "..."}
-              </span>
-              {user?.role === "admin" ? (
-                <span className="rounded bg-[#14532D]/10 px-1.5 py-0.5 text-[10px] font-bold uppercase text-[#14532D]">
-                  Admin
-                </span>
-              ) : null}
-            </div>
+            <label className="hidden items-center gap-1.5 rounded-lg border border-[#DCE3DF] bg-[#F6F8F7] px-2.5 py-1.5 text-sm sm:inline-flex">
+              <UserCheck className="h-4 w-4 shrink-0 text-[#14532D]" />
+              <span className="sr-only">İşlem yapan kişi</span>
+              <select
+                value={user?.id ?? ""}
+                onChange={(e) => switchActor(e.target.value)}
+                disabled={!user}
+                title="İşlem yapan kişiyi değiştir"
+                className="max-w-[112px] bg-transparent text-sm font-semibold text-[#111915] focus:outline-none disabled:opacity-60"
+              >
+                {!user ? (
+                  <option value="" disabled>
+                    Yükleniyor...
+                  </option>
+                ) : null}
+                {PANEL_ACTORS.map((actor) => (
+                  <option key={actor.id} value={actor.id}>
+                    {actor.display_name}
+                  </option>
+                ))}
+              </select>
+            </label>
 
             <PwaInstallButton />
 
