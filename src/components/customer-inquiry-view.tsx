@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import {
   ArrowRight,
   Clock,
@@ -10,6 +11,7 @@ import {
   Phone,
   Scissors,
   Search,
+  ShieldCheck,
 } from "lucide-react";
 import {
   formatCurrency,
@@ -26,6 +28,7 @@ import type {
 
 interface CustomerInquiryViewProps {
   initialQuery?: string;
+  showPanelLink?: boolean;
 }
 
 const DEMO_QUERIES = [
@@ -44,6 +47,7 @@ const SLAUGHTER_STATUS_LABELS: Record<SlaughterStatus, string> = {
 
 export function CustomerInquiryView({
   initialQuery = "",
+  showPanelLink = false,
 }: CustomerInquiryViewProps) {
   const [query, setQuery] = useState(initialQuery);
   const [loading, setLoading] = useState(false);
@@ -172,15 +176,29 @@ export function CustomerInquiryView({
               </span>
             </div>
 
-            {settings?.business_phone ? (
-              <a
-                href={`tel:${settings.business_phone.replace(/\s+/g, "")}`}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-white/20 bg-white/10 px-3 py-1.5 text-sm font-semibold text-white transition-colors hover:bg-white/20"
-              >
-                <Phone className="h-4 w-4" />
-                <span className="hidden sm:inline">{settings.business_phone}</span>
-              </a>
-            ) : null}
+            <div className="flex shrink-0 items-center gap-2">
+              {showPanelLink ? (
+                <Link
+                  href="/panel"
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-[#15803D] px-3 py-1.5 text-sm font-semibold text-white shadow-sm shadow-emerald-950/30 transition-colors hover:bg-[#166534]"
+                >
+                  <ShieldCheck className="h-4 w-4" />
+                  <span>Yönetim Paneline Git</span>
+                </Link>
+              ) : null}
+
+              {settings?.business_phone ? (
+                <a
+                  href={`tel:${settings.business_phone.replace(/\s+/g, "")}`}
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-white/20 bg-white/10 px-3 py-1.5 text-sm font-semibold text-white transition-colors hover:bg-white/20"
+                >
+                  <Phone className="h-4 w-4" />
+                  <span className="hidden sm:inline">
+                    {settings.business_phone}
+                  </span>
+                </a>
+              ) : null}
+            </div>
           </div>
         </header>
 

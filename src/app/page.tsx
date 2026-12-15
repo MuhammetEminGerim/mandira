@@ -7,5 +7,5 @@ export default async function HomePage({
 }) {
   const params = await searchParams;
   const initialQuery = params.kod || params.q || "";
-  return <CustomerInquiryView initialQuery={initialQuery} />;
+  return <CustomerInquiryView initialQuery={initialQuery} showPanelLink />;
 }
