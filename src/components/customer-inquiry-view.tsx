@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   Clock,
@@ -30,6 +30,7 @@ export function CustomerInquiryView({
   const [hasSearched, setHasSearched] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<PublicInquiryResponse | null>(null);
+  const resultSectionRef = useRef<HTMLDivElement | null>(null);
 
   const runLookup = useCallback(async (searchValue: string) => {
     const clean = searchValue.trim();
@@ -49,6 +50,12 @@ export function CustomerInquiryView({
       setData(json);
       if (clean.length > 0) {
         setHasSearched(true);
+        setTimeout(() => {
+          resultSectionRef.current?.scrollIntoView({
+            behavior: "smooth",
+            block: "start",
+          });
+        }, 60);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Bağlantı hatası.");
@@ -95,67 +102,71 @@ export function CustomerInquiryView({
   }
 
   const settings = data?.settings;
+  const businessName =
+    settings?.business_name || "Bereket Besi & Kurbanlık Çiftliği";
   const logoSrc = settings?.logo_url || "/farm-logo-default.svg";
 
   return (
-    <div className="relative min-h-screen bg-[#111915] text-[#111915]">
-      {/* Arka Plan Çiftlik Görseli */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-0 z-0 bg-cover bg-center"
-        style={{ backgroundImage: "url('/animals/simental-tosun.jpg')" }}
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-0 z-0 bg-gradient-to-b from-[#0C1912]/80 via-[#102218]/75 to-[#0C1912]/90 backdrop-blur-[2px]"
-      />
+    <div className="min-h-screen bg-[#F6F8F7] text-[#111915]">
+      {/* Tam ekran açılış sahnesi — üst kenar y = 0'a sıfır, net fotoğraf + alt temiz okuma alanı */}
+      <section className="relative flex min-h-[82vh] flex-col justify-between overflow-hidden bg-[#0E1E15]">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/animals/simental-tosun.jpg"
+          alt={businessName}
+          className="absolute inset-0 h-full w-full object-cover object-center"
+        />
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 bg-gradient-to-t from-[#09160F] via-[#09160F]/55 to-[#09160F]/50"
+        />
 
-      {/* Üst Ana Menü (Yalnızca müşteri odaklı — Yönetim Paneli linki içermez) */}
-      <header className="relative z-20 border-b border-white/15 bg-[#0F2418]/70 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-5xl items-center justify-between gap-4 px-4 sm:px-6">
+        {/* Sınırız şeffaf üst menü (Yalnızca marka ve iletişim; yönetim linki yok) */}
+        <header className="relative z-10 mx-auto flex h-20 w-full max-w-6xl items-center justify-between gap-4 px-4 sm:px-8">
           <Link href="/" className="flex items-center gap-3">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={logoSrc}
-              alt={settings?.business_name || "Mandıra"}
+              alt={businessName}
               className="h-10 w-10 rounded-xl border border-white/25 bg-white object-contain p-0.5"
             />
-            <span className="text-base font-extrabold tracking-tight text-white sm:text-lg">
-              {settings?.business_name || "Bereket Besi & Kurbanlık"}
+            <span className="text-lg font-extrabold tracking-tight text-white sm:text-xl">
+              {businessName}
             </span>
           </Link>
 
-          <nav className="flex items-center gap-4 text-sm text-white/90">
-            {settings?.business_phone ? (
-              <a
-                href={`tel:${settings.business_phone.replace(/\s+/g, "")}`}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-white/20 bg-white/10 px-3 py-1.5 font-semibold text-white transition-colors duration-150 hover:bg-white/20 tabular-nums"
-              >
-                <Phone className="h-4 w-4 text-[#86EFAC]" />
-                <span className="hidden sm:inline">{settings.business_phone}</span>
-                <span className="sm:hidden">Ara</span>
-              </a>
-            ) : null}
-          </nav>
-        </div>
-      </header>
+          {settings?.business_phone ? (
+            <a
+              href={`tel:${settings.business_phone.replace(/\s+/g, "")}`}
+              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-white/25 bg-white/10 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur-sm transition-colors duration-150 hover:bg-white/20 tabular-nums sm:gap-2 sm:px-4 sm:py-2 sm:text-sm"
+            >
+              <Phone className="h-3.5 w-3.5 shrink-0 text-[#86EFAC] sm:h-4 sm:w-4" />
+              <span>{settings.business_phone}</span>
+            </a>
+          ) : null}
+        </header>
 
-      <main className="relative z-10 mx-auto max-w-4xl px-4 py-10 sm:px-6 sm:py-16">
-        <section className="rounded-3xl border border-white/20 bg-white/95 p-6 shadow-2xl backdrop-blur-md sm:p-10">
-          <div className="max-w-2xl">
-            <h1 className="text-2xl font-extrabold tracking-tight text-[#111915] sm:text-4xl">
-              Kurban Kayıt ve Kesim Belgesi Sorgulama
+        {/* Alt ufuk çizgisinde tipografik başlık ve tek satır Belge No sorgu çubuğu */}
+        <div className="relative z-10 mx-auto w-full max-w-6xl px-4 pb-12 pt-16 sm:px-8 sm:pb-16">
+          <div className="max-w-3xl">
+            <h1
+              className="font-extrabold tracking-[-0.03em] text-white"
+              style={{
+                fontSize: "clamp(2.35rem, 5.2vw, 4.5rem)",
+                lineHeight: 1.02,
+              }}
+            >
+              Kurban kaydınıza ve kesim belgenize anında ulaşın
             </h1>
-            <p className="mt-2.5 text-base text-[#4E5D55]">
-              Size verilen <strong>Belge Numarasını</strong> girerek kendi
-              kurbanınıza ait bilgileri, tahmini kesim saatinizi, ödeme
-              durumunuzu ve PDF belgenizi görüntüleyebilirsiniz.
+            <p className="mt-4 max-w-xl text-base text-white/85 sm:text-lg">
+              Size verilen belge numarasını girerek kurban bilgilerinizi,
+              tahmini kesim saatinizi ve kalan ödemenizi görüntüleyin.
             </p>
           </div>
 
           <form
             onSubmit={handleSubmit}
-            className="mt-6 flex flex-col gap-3 sm:flex-row"
+            className="mt-8 flex max-w-2xl flex-col gap-2.5 rounded-2xl border border-white/20 bg-white p-2 shadow-2xl sm:flex-row sm:items-center"
           >
             <div className="relative flex-1">
               <Search className="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-[#4E5D55]" />
@@ -163,43 +174,35 @@ export function CustomerInquiryView({
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Belge Numaranızı girin (örn. KRB-2026-101)"
-                className="w-full rounded-xl border border-[#C6D2CB] bg-white py-3.5 pl-11 pr-4 text-base text-[#111915] uppercase placeholder:normal-case placeholder:text-[#6B7A72] focus:border-[#14532D] focus:outline-none focus:ring-2 focus:ring-[#14532D]/15"
+                placeholder="Belge No (örn. KRB-2026-101)"
+                aria-label="Belge Numarası"
+                className="w-full rounded-xl bg-transparent py-3 pl-11 pr-3 text-base font-medium text-[#111915] uppercase placeholder:normal-case placeholder:text-[#6B7A72] focus:outline-none"
               />
             </div>
             <button
               type="submit"
               disabled={loading}
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#14532D] px-7 py-3.5 text-base font-semibold text-white transition-colors duration-150 hover:bg-[#0F3F22] disabled:opacity-60"
+              className="inline-flex shrink-0 items-center justify-center rounded-xl bg-[#14532D] px-7 py-3.5 text-base font-semibold text-white transition-colors duration-150 hover:bg-[#0F3F22] disabled:opacity-60"
             >
               {loading ? "Sorgulanıyor..." : "Belgeyi Sorgula"}
             </button>
           </form>
+        </div>
+      </section>
 
-          {settings?.business_address ? (
-            <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-[#EDF2EF] pt-4 text-sm text-[#4E5D55]">
-              <span className="inline-flex items-center gap-1.5">
-                <MapPin className="h-4 w-4 text-[#14532D]" />
-                {settings.business_address}
-              </span>
-              {settings.business_phone ? (
-                <span className="inline-flex items-center gap-1.5 tabular-nums">
-                  <Phone className="h-4 w-4 text-[#14532D]" />
-                  {settings.business_phone}
-                </span>
-              ) : null}
-            </div>
-          ) : null}
-        </section>
-
+      {/* Sorgu Sonucu veya Hata Alanı */}
+      <div
+        ref={resultSectionRef}
+        className="mx-auto max-w-6xl px-4 sm:px-8"
+      >
         {error ? (
-          <div className="mt-6 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm font-medium text-red-800">
+          <div className="mt-8 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm font-medium text-red-800">
             {error}
           </div>
         ) : null}
 
         {hasSearched && !loading && data && data.results.length === 0 ? (
-          <section className="mt-6 rounded-2xl border border-[#DCE3DF] bg-white/95 p-8 text-center shadow-lg">
+          <section className="mt-8 rounded-2xl border border-[#DCE3DF] bg-white p-8 text-center">
             <h2 className="text-lg font-bold text-[#111915]">
               Bu belge numarasıyla eşleşen aktif kayıt bulunamadı
             </h2>
@@ -211,7 +214,7 @@ export function CustomerInquiryView({
         ) : null}
 
         {data && data.results.length > 0 ? (
-          <div className="mt-6 space-y-6">
+          <div className="mt-10 space-y-6">
             {data.results.map((rec) => {
               const shareText =
                 rec.sale_mode === "tekil"
@@ -221,7 +224,7 @@ export function CustomerInquiryView({
               return (
                 <article
                   key={rec.sale_id}
-                  className="overflow-hidden rounded-2xl border border-[#DCE3DF] bg-white shadow-xl"
+                  className="overflow-hidden rounded-2xl border border-[#DCE3DF] bg-white"
                 >
                   <div className="flex flex-col justify-between gap-4 border-b border-[#DCE3DF] bg-[#F6F8F7] px-6 py-4 sm:flex-row sm:items-center">
                     <div className="flex flex-wrap items-center gap-3">
@@ -242,7 +245,7 @@ export function CustomerInquiryView({
                       </span>
                       <Link
                         href={`/belge/${rec.sale_id}`}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-[#14532D] bg-white px-3.5 py-1.5 text-sm font-semibold text-[#14532D] transition-colors duration-150 hover:bg-[#EDF2EF]"
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#14532D] px-4 py-2 text-sm font-semibold text-white transition-colors duration-150 hover:bg-[#0F3F22]"
                       >
                         <FileText className="h-4 w-4" />
                         PDF Belgeyi Aç
@@ -380,7 +383,65 @@ export function CustomerInquiryView({
             })}
           </div>
         ) : null}
-      </main>
+
+        {/* Sade, çizgili alt bilgilendirme bandı (kart kafesi yok, süs rozet yok) */}
+        <section className="py-14">
+          <div className="grid gap-8 border-t border-[#DCE3DF] pt-10 md:grid-cols-3">
+            <div>
+              <h2 className="text-base font-bold text-[#111915]">
+                Belge kodunuzla kişisel erişim
+              </h2>
+              <p className="mt-2 text-sm leading-relaxed text-[#4E5D55]">
+                Kayıt anında size verilen belge numarasıyla yalnızca kendi
+                kurbanınıza ait küpe, hisse ve bakiye detaylarını görürsünüz.
+              </p>
+            </div>
+
+            <div>
+              <h2 className="text-base font-bold text-[#111915]">
+                Sıraya göre net kesim saati
+              </h2>
+              <p className="mt-2 text-sm leading-relaxed text-[#4E5D55]">
+                Kesim gününüz, sıra numaranız ve kesim hattı kapasitesine göre
+                hesaplanan tahmini kesim saatiniz belgenizde yer alır.
+              </p>
+            </div>
+
+            <div>
+              <h2 className="text-base font-bold text-[#111915]">
+                Tek tıkla dijital PDF belge
+              </h2>
+              <p className="mt-2 text-sm leading-relaxed text-[#4E5D55]">
+                Sorgulama sonrası resmi PDF belgenizi telefonunuza veya
+                bilgisayarınıza indirebilir, WhatsApp üzerinden paylaşabilirsiniz.
+              </p>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <footer className="border-t border-[#DCE3DF] bg-white">
+        <div className="mx-auto flex max-w-6xl flex-col justify-between gap-4 px-4 py-6 text-sm text-[#4E5D55] sm:flex-row sm:items-center sm:px-8">
+          <span className="font-semibold text-[#111915]">{businessName}</span>
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+            {settings?.business_address ? (
+              <span className="inline-flex items-center gap-1.5">
+                <MapPin className="h-4 w-4 text-[#14532D]" />
+                {settings.business_address}
+              </span>
+            ) : null}
+            {settings?.business_phone ? (
+              <a
+                href={`tel:${settings.business_phone.replace(/\s+/g, "")}`}
+                className="inline-flex items-center gap-1.5 font-semibold text-[#14532D] hover:underline tabular-nums"
+              >
+                <Phone className="h-4 w-4" />
+                {settings.business_phone}
+              </a>
+            ) : null}
+          </div>
+        </div>
+      </footer>
     </div>
   );
 }
