@@ -15,6 +15,7 @@ import {
   buildCustomerWhatsAppLink,
   formatCurrency,
   getDeliveryTypeTone,
+  getSaleShareLabel,
 } from "@/lib/format";
 import { DELIVERY_TYPE_SHORT } from "@/lib/slaughter-schedule";
 
@@ -175,20 +176,17 @@ export default function PanelDashboardPage() {
               </thead>
               <tbody className="divide-y divide-[#EDF2EF]">
                 {recentSales.map((sale) => {
-                  const shareLabel =
-                    sale.animal.sale_mode === "tekil"
-                      ? "Tam Kurban"
-                      : `${sale.share_count}/${sale.animal.total_shares} Hisse`;
+                  const shareLabel = getSaleShareLabel(sale);
                   const waHref = buildCustomerWhatsAppLink({
                     phone: sale.customer.phone,
                     businessName: settings.business_name,
                     customerName: sale.customer.full_name,
                     saleCode: sale.sale_code,
-                    earTagNo: sale.animal.ear_tag_no,
+                    earTagNo: sale.animal?.ear_tag_no ?? null,
                     shareLabel,
                     deliveryType: sale.delivery_type,
-                    slaughterDay: sale.animal.slaughter_day,
-                    slaughterOrderNo: sale.animal.slaughter_order_no,
+                    slaughterDay: sale.animal?.slaughter_day ?? null,
+                    slaughterOrderNo: sale.animal?.slaughter_order_no ?? null,
                     computedSlaughterTime: sale.computed_slaughter_time,
                     agreedPrice: sale.agreed_price,
                     paidAmount: sale.paid_amount,
@@ -208,7 +206,7 @@ export default function PanelDashboardPage() {
                       </td>
                       <td className="px-4 py-3.5">
                         <div className="flex flex-wrap items-center gap-1.5 font-medium text-[#111915] tabular-nums">
-                          <span>{sale.animal.ear_tag_no}</span>
+                          <span>{sale.animal?.ear_tag_no ?? "Atanmadı"}</span>
                           <span
                             className={`rounded border px-1.5 py-0.5 text-[11px] font-semibold ${getDeliveryTypeTone(sale.delivery_type)}`}
                           >
@@ -216,9 +214,11 @@ export default function PanelDashboardPage() {
                           </span>
                         </div>
                         <div className="mt-0.5 text-xs text-[#4E5D55] tabular-nums">
-                          {sale.delivery_type === "canli_teslim"
-                            ? "Kesim sırasına girmez"
-                            : `${sale.animal.slaughter_day}. Gün #${sale.animal.slaughter_order_no ?? "-"} · ${sale.computed_slaughter_time}`}
+                          {!sale.animal
+                            ? sale.computed_slaughter_time
+                            : sale.delivery_type === "canli_teslim"
+                              ? "Kesim sırasına girmez"
+                              : `${sale.animal.slaughter_day}. Gün #${sale.animal.slaughter_order_no ?? "-"} · ${sale.computed_slaughter_time}`}
                         </div>
                       </td>
                       <td className="px-4 py-3.5 text-right font-semibold text-[#15803D] tabular-nums">

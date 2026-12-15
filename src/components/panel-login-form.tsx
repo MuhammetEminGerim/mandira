@@ -201,7 +201,7 @@ export function PanelLoginForm({ nextPath }: { nextPath?: string }) {
         className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#14532D] px-5 py-3.5 text-base font-semibold text-white transition-colors duration-150 hover:bg-[#0F3F22] disabled:opacity-60"
       >
         <KeyRound className="h-4 w-4" />
-        {loading ? "Kontrol ediliyor..." : "Şifreyi Kontrol Et"}
+        {loading ? "Giriş yapılıyor..." : "Giriş Yap"}
         <ArrowRight className="h-4 w-4" />
       </button>
     </form>

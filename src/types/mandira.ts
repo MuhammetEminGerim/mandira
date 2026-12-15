@@ -1,6 +1,13 @@
 export type AnimalSpecies = "buyukbas" | "kucukbas";
 export type AnimalGender = "erkek" | "disi";
 export type SaleMode = "tekil" | "hisseli";
+/** Satış türü: tam kurban (hayvan seçilir) veya hisse (hayvan sonradan atanır) */
+export type SaleType = "tam" | "hisse";
+
+export interface ShareTier {
+  price: number;
+  target_meat_kg: number | null;
+}
 export type DeliveryType = "kesim_ve_sokum" | "sadece_kesim" | "canli_teslim";
 export type SlaughterStatus =
   | "bekliyor"
@@ -27,6 +34,8 @@ export interface Animal {
   total_shares: number;
   total_price: number;
   share_price: number;
+  /** Hisseli hayvanın hisse tipi (ör. 42000). Tam satış hayvanında null. */
+  share_tier_price: number | null;
   photo_url: string | null;
   pen_no: string | null;
   slaughter_day: number;
@@ -69,9 +78,13 @@ export interface Payment {
 export interface Sale {
   id: string;
   sale_code: string;
-  animal_id: string;
+  sale_type: SaleType;
+  /** Hisse satışında hayvan ataması yapılana kadar null */
+  animal_id: string | null;
   customer_id: string;
   share_count: number;
+  /** Hisse satışında tek hisse bedeli (ör. 42000) */
+  share_unit_price: number | null;
   delivery_type: DeliveryType;
   agreed_price: number;
   deposit_amount: number;
@@ -87,7 +100,7 @@ export interface Sale {
 }
 
 export interface SaleWithDetails extends Sale {
-  animal: Animal;
+  animal: Animal | null;
   customer: Customer;
   payments: Payment[];
   computed_slaughter_time: string;
@@ -111,6 +124,7 @@ export interface MandiraSettings extends SlaughterAlgorithmConfig {
   current_slaughter_order_no: number;
   iban_info: string;
   receipt_footer_note: string;
+  share_tiers: ShareTier[];
 }
 
 export interface WhatsAppLog {
@@ -184,15 +198,18 @@ export interface PublicInquiryRecord {
   paid_amount: number;
   remaining_amount: number;
   sale_status: SaleStatus;
-  ear_tag_no: string;
-  species: AnimalSpecies;
-  breed: string;
+  sale_type: SaleType;
+  /** Örn. "Tam Kurban" veya "2 Hisse (42.000 ₺)" */
+  share_label: string;
+  /** Hisse satışında hayvan ataması yapılmadıysa false; aşağıdaki hayvan alanları null olur */
+  animal_assigned: boolean;
+  ear_tag_no: string | null;
+  species: AnimalSpecies | null;
+  breed: string | null;
   live_weight_kg: number | null;
   estimated_meat_kg: number | null;
-  sale_mode: SaleMode;
-  total_shares: number;
   photo_url: string | null;
-  slaughter_day: number;
+  slaughter_day: number | null;
   slaughter_order_no: number | null;
   computed_slaughter_time: string;
 }

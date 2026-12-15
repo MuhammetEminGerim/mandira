@@ -4,13 +4,20 @@ import { Suspense, useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
+  Archive,
+  CalendarClock,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Clock,
+  Edit3,
   FileText,
-  Lock,
   MessageCircle,
   Plus,
   Search,
+  Trash2,
+  TriangleAlert,
+  UserRound,
   Wallet,
   X,
 } from "lucide-react";
@@ -25,6 +32,7 @@ import {
   PAYMENT_METHOD_LABELS,
   PAYMENT_TYPE_LABELS,
   SPECIES_LABELS,
+  getSaleShareLabel,
 } from "@/lib/format";
 import {
   calculateEstimatedSlaughterTime,
@@ -39,6 +47,37 @@ import type {
 } from "@/types/mandira";
 
 type SalesFilter = "aktif" | "borclu" | "odendi" | "iptal";
+
+// Düzenleme penceresi: önce bölüm seçilir, sonra ilgili form açılır.
+// Formdaki boş (undefined) alanlar kaydın mevcut değerini gösterir.
+type SaleEditView = "secim" | "musteri" | "kesim";
+
+interface CustomerEditFields {
+  full_name?: string;
+  phone?: string;
+  tc_no?: string;
+  address?: string;
+  notes?: string;
+}
+
+interface SlaughterEditFields {
+  slaughter_day?: string;
+  slaughter_order_no?: string;
+  estimated_slaughter_time?: string;
+  delivery_type?: DeliveryType;
+  share_count?: string;
+  agreed_price?: string;
+  sale_notes?: string;
+}
+
+interface SaleEditState {
+  saleId: string;
+  view: SaleEditView;
+  customer: CustomerEditFields;
+  slaughter: SlaughterEditFields;
+}
+
+const SLAUGHTER_DAYS = [1, 2, 3, 4];
 
 const DELIVERY_OPTIONS: DeliveryType[] = [
   "kesim_ve_sokum",
@@ -66,19 +105,27 @@ function SatislarContent() {
     () => searchParams.get("yeni") === "1"
   );
   const [selectedAnimalId, setSelectedAnimalId] = useState(initialAnimalId);
+  // Satış türü: tam kurban (hayvan seçilir) veya hisse (hayvan sonra atanır)
+  const [saleType, setSaleType] = useState<"tam" | "hisse">(() =>
+    searchParams.get("tur") === "hisse" ? "hisse" : "tam"
+  );
+  // Müşteri genelde satış anında gelir: varsayılan yeni müşteri formu
   const [customerMode, setCustomerMode] = useState<"existing" | "new">(
-    "existing"
+    initialCustomerId ? "existing" : "new"
   );
   const [selectedCustomerId, setSelectedCustomerId] =
     useState(initialCustomerId);
   const [newCustomerName, setNewCustomerName] = useState("");
   const [newCustomerPhone, setNewCustomerPhone] = useState("");
   const [newCustomerTc, setNewCustomerTc] = useState("");
-  const [newCustomerAddress, setNewCustomerAddress] = useState("");
+  // Adres yalnızca canlı teslimde (hayvan müşteriye götürülecekse) sorulur
+  const [deliveryAddress, setDeliveryAddress] = useState("");
 
-  const [shareCount, setShareCount] = useState("1");
   const [deliveryType, setDeliveryType] =
     useState<DeliveryType>("kesim_ve_sokum");
+  // Hisse satışı: hisse tipi (tek hisse bedeli) ve adedi
+  const [shareTierPrice, setShareTierPrice] = useState<number | null>(null);
+  const [hisseCount, setHisseCount] = useState("1");
   const [agreedPrice, setAgreedPrice] = useState("");
   const [depositAmount, setDepositAmount] = useState("");
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("nakit");
@@ -99,18 +146,91 @@ function SatislarContent() {
   const [savingPay, setSavingPay] = useState(false);
   const [payError, setPayError] = useState<string | null>(null);
 
+  // Satış Düzenle modal state
+  const [edit, setEdit] = useState<SaleEditState | null>(null);
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
+
+  const editSale = useMemo(
+    () =>
+      edit
+        ? (snapshot?.sales ?? []).find((s) => s.id === edit.saleId) ?? null
+        : null,
+    [edit, snapshot?.sales]
+  );
+  const editAnimal = useMemo(
+    () =>
+      editSale
+        ? (snapshot?.animals ?? []).find((a) => a.id === editSale.animal_id) ??
+          null
+        : null,
+    [editSale, snapshot?.animals]
+  );
+  const editMaxShares = editSale
+    ? !editSale.animal_id
+      ? 7 // atanmamış hisse satışı: hayvan seçilince kontrol edilir
+      : (editAnimal?.available_shares ?? 0) +
+      (editSale.sale_status === "iptal" ? 0 : editSale.share_count)
+    : 1;
+
+  // Kesim formunda o an görünen değerler (değiştirilmediyse kayıttaki değer)
+  const slaughterView = useMemo(() => {
+    if (!edit || !editSale) return null;
+    const f = edit.slaughter;
+    const animal = editSale.animal;
+    const deliveryType = f.delivery_type ?? editSale.delivery_type;
+    const day = f.slaughter_day ?? String(animal?.slaughter_day ?? 1);
+    const orderNo =
+      f.slaughter_order_no ??
+      (animal?.slaughter_order_no != null ? String(animal.slaughter_order_no) : "");
+    const customTime =
+      f.estimated_slaughter_time ?? animal?.estimated_slaughter_time ?? "";
+    const agreed = f.agreed_price ?? String(editSale.agreed_price);
+    const conflict =
+      animal && deliveryType !== "canli_teslim" && orderNo
+        ? (snapshot?.animals ?? []).find(
+            (a) =>
+              a.id !== animal.id &&
+              a.delivery_type !== "canli_teslim" &&
+              a.slaughter_day === Number(day) &&
+              a.slaughter_order_no === Number(orderNo)
+          ) ?? null
+        : null;
+    const previewTime = calculateEstimatedSlaughterTime({
+      orderNo: orderNo ? Number(orderNo) : null,
+      deliveryType,
+      settings: snapshot?.settings,
+      customOverride: customTime,
+    });
+    return {
+      deliveryType,
+      day,
+      orderNo,
+      customTime,
+      agreed,
+      shareCount: f.share_count ?? String(editSale.share_count),
+      saleNotes: f.sale_notes ?? editSale.notes ?? "",
+      remaining: Math.max(0, (Number(agreed) || 0) - editSale.paid_amount),
+      conflict,
+      previewTime,
+    };
+  }, [edit, editSale, snapshot?.animals, snapshot?.settings]);
+
+  // Tam kurban satışında yalnızca satılmamış tekil (tam satış) hayvanlar listelenir
   const openAnimals = useMemo(
-    () => (snapshot?.animals ?? []).filter((a) => a.available_shares > 0),
+    () =>
+      (snapshot?.animals ?? []).filter(
+        (a) => a.sale_mode === "tekil" && a.available_shares > 0
+      ),
     [snapshot?.animals]
   );
 
-  const selectedAnimal = useMemo(() => {
-    const id = selectedAnimalId || openAnimals[0]?.id || "";
-    return openAnimals.find((a) => a.id === id) ?? null;
-  }, [openAnimals, selectedAnimalId]);
+  const selectedAnimal = useMemo(
+    () => openAnimals.find((a) => a.id === selectedAnimalId) ?? null,
+    [openAnimals, selectedAnimalId]
+  );
 
-  const effectiveDeliveryType: DeliveryType =
-    selectedAnimal?.sale_mode === "hisseli" ? "kesim_ve_sokum" : deliveryType;
+  const effectiveDeliveryType: DeliveryType = deliveryType;
 
   const estimatedTimePreview = useMemo(() => {
     if (!selectedAnimal) return "";
@@ -121,15 +241,22 @@ function SatislarContent() {
     });
   }, [selectedAnimal, effectiveDeliveryType, snapshot?.settings]);
 
+  const shareTiers = useMemo(
+    () => snapshot?.settings.share_tiers ?? [],
+    [snapshot?.settings.share_tiers]
+  );
+  const hisseCountNumber = Math.min(
+    7,
+    Math.max(1, Math.round(Number(hisseCount) || 1))
+  );
+  // Hisse satışında varsayılan tutar: hisse bedeli × hisse adedi
+  const hisseDefaultTotal = (shareTierPrice ?? 0) * hisseCountNumber;
+
   const effectiveAgreedPrice = useMemo(() => {
     if (agreedPrice !== "") return Number(agreedPrice) || 0;
-    if (!selectedAnimal) return 0;
-    const count = Math.min(
-      selectedAnimal.available_shares,
-      Math.max(1, Number(shareCount) || 1)
-    );
-    return selectedAnimal.share_price * count;
-  }, [agreedPrice, selectedAnimal, shareCount]);
+    if (saleType === "hisse") return hisseDefaultTotal;
+    return selectedAnimal?.share_price ?? 0;
+  }, [agreedPrice, saleType, hisseDefaultTotal, selectedAnimal]);
 
   const filteredSales = useMemo(() => {
     const list = snapshot?.sales ?? [];
@@ -155,7 +282,7 @@ function SatislarContent() {
           s.customer.full_name.toLowerCase().includes(q) ||
           s.customer.phone.includes(q) ||
           (s.customer.tc_no ?? "").includes(q) ||
-          s.animal.ear_tag_no.toLowerCase().includes(q)
+          (s.animal?.ear_tag_no ?? "").toLowerCase().includes(q)
         );
       }
       return true;
@@ -167,17 +294,24 @@ function SatislarContent() {
     setSaleError(null);
     setAgreedPrice("");
     setDepositAmount("");
-    setShareCount("1");
+    setSelectedAnimalId("");
+    setShareTierPrice(null);
+    setHisseCount("1");
     setDeliveryType("kesim_ve_sokum");
     setSaleNotes("");
+    setDeliveryAddress("");
     setCustomerSignature(null);
     setCreateOpen(true);
   }
 
   async function handleCreateSale(e: React.FormEvent) {
     e.preventDefault();
-    if (!selectedAnimal) {
-      setSaleError("Satışa uygun boş hisseli kurbanlık bulunamadı.");
+    if (saleType === "tam" && !selectedAnimal) {
+      setSaleError("Lütfen satılacak kurbanlığı seçin.");
+      return;
+    }
+    if (saleType === "hisse" && !shareTierPrice) {
+      setSaleError("Lütfen hisse tipini seçin.");
       return;
     }
 
@@ -185,30 +319,41 @@ function SatislarContent() {
     setSaleError(null);
 
     try {
-      const shares = Math.min(
-        selectedAnimal.available_shares,
-        Math.max(1, Number(shareCount) || 1)
-      );
       const total = effectiveAgreedPrice;
       const deposit = Math.max(0, Number(depositAmount) || 0);
 
-      const payload: Record<string, unknown> = {
-        animal_id: selectedAnimal.id,
-        share_count: shares,
-        delivery_type: effectiveDeliveryType,
+      const payload: Record<string, unknown> =
+        saleType === "hisse"
+          ? {
+              sale_type: "hisse",
+              share_unit_price: shareTierPrice,
+              share_count: hisseCountNumber,
+            }
+          : {
+              sale_type: "tam",
+              animal_id: selectedAnimal?.id,
+              share_count: 1,
+              delivery_type: effectiveDeliveryType,
+            };
+      Object.assign(payload, {
         agreed_price: total,
         deposit_amount: deposit,
         payment_method: paymentMethod,
         customer_signature: customerSignature,
         notes: saleNotes || null,
-      };
+      });
+
+      const address =
+        saleType === "tam" && effectiveDeliveryType === "canli_teslim"
+          ? deliveryAddress.trim()
+          : "";
 
       if (customerMode === "new") {
         payload.new_customer = {
           full_name: newCustomerName,
           phone: newCustomerPhone,
           tc_no: newCustomerTc || null,
-          address: newCustomerAddress || null,
+          address: address || null,
         };
       } else {
         payload.customer_id =
@@ -226,6 +371,15 @@ function SatislarContent() {
       };
       if (!res.ok || !data.sale) {
         throw new Error(data.error || "Satış kaydı oluşturulamadı.");
+      }
+
+      // Kayıtlı müşteriye canlı teslim adresi girildiyse müşteri kaydına işle
+      if (customerMode === "existing" && address) {
+        await fetch(`/api/customers/${data.sale.customer_id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ address }),
+        });
       }
 
       await refresh();
@@ -275,6 +429,110 @@ function SatislarContent() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ sale_status: "iptal" }),
     });
+    if (edit?.saleId === sale.id) setEdit(null);
+    await refresh();
+  }
+
+  function openEditSale(sale: SaleWithDetails) {
+    setEditError(null);
+    setEdit({ saleId: sale.id, view: "secim", customer: {}, slaughter: {} });
+  }
+
+  function setEditView(view: SaleEditView) {
+    if (!edit) return;
+    setEditError(null);
+    setEdit({ ...edit, view, customer: {}, slaughter: {} });
+  }
+
+  function updateCustomerField(field: keyof CustomerEditFields, value: string) {
+    if (!edit) return;
+    setEdit({ ...edit, customer: { ...edit.customer, [field]: value } });
+  }
+
+  function updateSlaughterField<K extends keyof SlaughterEditFields>(
+    field: K,
+    value: SlaughterEditFields[K]
+  ) {
+    if (!edit) return;
+    setEdit({ ...edit, slaughter: { ...edit.slaughter, [field]: value } });
+  }
+
+  async function patchJson(url: string, body: Record<string, unknown>) {
+    const res = await fetch(url, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const data = (await res.json()) as { error?: string };
+    if (!res.ok) throw new Error(data.error || "Kayıt güncellenemedi.");
+  }
+
+  async function handleSaveEdit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!edit || !editSale) return;
+    setSavingEdit(true);
+    setEditError(null);
+    try {
+      if (edit.view === "musteri") {
+        // Müşteri kaydı güncellenir; Müşteriler sayfası ve tüm satışları aynı kaydı kullanır
+        const c = edit.customer;
+        const body: Record<string, unknown> = {};
+        if (c.full_name !== undefined) body.full_name = c.full_name;
+        if (c.phone !== undefined) body.phone = c.phone;
+        if (c.tc_no !== undefined) body.tc_no = c.tc_no || null;
+        if (c.address !== undefined) body.address = c.address || null;
+        if (c.notes !== undefined) body.notes = c.notes || null;
+        if (Object.keys(body).length > 0) {
+          await patchJson(`/api/customers/${editSale.customer_id}`, body);
+        }
+      } else if (edit.view === "kesim") {
+        // Kesim günü/sırası hayvan kaydında tutulur: özet, kesim sırası ve belgeler buradan okur
+        const s = edit.slaughter;
+        const animalBody: Record<string, unknown> = {};
+        if (s.slaughter_day !== undefined)
+          animalBody.slaughter_day = Number(s.slaughter_day);
+        if (s.slaughter_order_no !== undefined && s.slaughter_order_no !== "")
+          animalBody.slaughter_order_no = Number(s.slaughter_order_no);
+        if (s.estimated_slaughter_time !== undefined)
+          animalBody.estimated_slaughter_time =
+            s.estimated_slaughter_time.trim() || null;
+        if (Object.keys(animalBody).length > 0 && editSale.animal_id) {
+          await patchJson(`/api/animals/${editSale.animal_id}`, animalBody);
+        }
+
+        const saleBody: Record<string, unknown> = {};
+        if (s.delivery_type !== undefined) saleBody.delivery_type = s.delivery_type;
+        if (s.share_count !== undefined)
+          saleBody.share_count = Number(s.share_count) || 1;
+        if (s.agreed_price !== undefined)
+          saleBody.agreed_price = Number(s.agreed_price) || 0;
+        if (s.sale_notes !== undefined) saleBody.notes = s.sale_notes;
+        if (Object.keys(saleBody).length > 0) {
+          await patchJson(`/api/sales/${editSale.id}`, saleBody);
+        }
+      }
+      await refresh();
+      setEdit(null);
+    } catch (err) {
+      await refresh();
+      setEditError(err instanceof Error ? err.message : "Güncelleme hatası.");
+    } finally {
+      setSavingEdit(false);
+    }
+  }
+
+  async function handleDeleteSale(sale: SaleWithDetails) {
+    const ok = window.confirm(
+      `${sale.sale_code} (${sale.customer.full_name}) satışı ve ${sale.payments.length} tahsilat kaydı KALICI olarak silinecek. Bu işlem geri alınamaz.\n\nSadece geçici olarak kaldırmak istiyorsanız "İptal" butonunu kullanın.\n\nSilmek istediğinize emin misiniz?`
+    );
+    if (!ok) return;
+    const res = await fetch(`/api/sales/${sale.id}`, { method: "DELETE" });
+    const data = (await res.json()) as { error?: string };
+    if (!res.ok) {
+      window.alert(data.error || "Satış silinemedi.");
+      return;
+    }
+    if (edit?.saleId === sale.id) setEdit(null);
     await refresh();
   }
 
@@ -368,21 +626,18 @@ function SatislarContent() {
               </thead>
               <tbody className="divide-y divide-[#EDF2EF]">
                 {filteredSales.map((sale) => {
-                  const shareLabel =
-                    sale.animal.sale_mode === "tekil"
-                      ? "Tam Kurban"
-                      : `${sale.share_count} / ${sale.animal.total_shares} Hisse`;
+                  const shareLabel = getSaleShareLabel(sale);
                   const waHref = buildCustomerWhatsAppLink({
                     phone: sale.customer.phone,
                     businessName:
                       snapshot?.settings.business_name || "Mandıra",
                     customerName: sale.customer.full_name,
                     saleCode: sale.sale_code,
-                    earTagNo: sale.animal.ear_tag_no,
+                    earTagNo: sale.animal?.ear_tag_no ?? null,
                     shareLabel,
                     deliveryType: sale.delivery_type,
-                    slaughterDay: sale.animal.slaughter_day,
-                    slaughterOrderNo: sale.animal.slaughter_order_no,
+                    slaughterDay: sale.animal?.slaughter_day ?? null,
+                    slaughterOrderNo: sale.animal?.slaughter_order_no ?? null,
                     computedSlaughterTime: sale.computed_slaughter_time,
                     agreedPrice: sale.agreed_price,
                     paidAmount: sale.paid_amount,
@@ -407,18 +662,30 @@ function SatislarContent() {
                       </td>
                       <td className="px-4 py-3.5 tabular-nums">
                         <div className="font-semibold text-[#111915]">
-                          {sale.animal.ear_tag_no} ({shareLabel})
+                          {sale.animal
+                            ? `${sale.animal.ear_tag_no} (${shareLabel})`
+                            : shareLabel}
                         </div>
                         <div className="mt-1">
-                          <span
-                            className={`inline-block rounded border px-1.5 py-0.5 text-[11px] font-semibold ${getDeliveryTypeTone(sale.delivery_type)}`}
-                          >
-                            {DELIVERY_TYPE_SHORT[sale.delivery_type]}
-                          </span>
+                          {sale.animal ? (
+                            <span
+                              className={`inline-block rounded border px-1.5 py-0.5 text-[11px] font-semibold ${getDeliveryTypeTone(sale.delivery_type)}`}
+                            >
+                              {DELIVERY_TYPE_SHORT[sale.delivery_type]}
+                            </span>
+                          ) : (
+                            <span className="inline-block rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800">
+                              Hayvan ataması bekliyor
+                            </span>
+                          )}
                         </div>
                       </td>
                       <td className="px-4 py-3.5 tabular-nums">
-                        {sale.delivery_type === "canli_teslim" ? (
+                        {!sale.animal ? (
+                          <div className="text-xs font-semibold text-amber-800">
+                            Atama yapılınca belli olacak
+                          </div>
+                        ) : sale.delivery_type === "canli_teslim" ? (
                           <div className="text-xs font-semibold text-amber-800">
                             Canlı Teslim (Kesimsiz)
                           </div>
@@ -486,15 +753,14 @@ function SatislarContent() {
                             WP
                           </a>
 
-                          {sale.sale_status !== "iptal" ? (
-                            <button
-                              type="button"
-                              onClick={() => handleCancelSale(sale)}
-                              className="rounded-lg px-2 py-1.5 text-xs font-medium text-[#4E5D55] hover:bg-red-50 hover:text-red-700"
-                            >
-                              İptal
-                            </button>
-                          ) : null}
+                          <button
+                            type="button"
+                            onClick={() => openEditSale(sale)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-[#DCE3DF] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#111915] hover:bg-[#EDF2EF]"
+                          >
+                            <Edit3 className="h-3.5 w-3.5 text-[#14532D]" />
+                            Düzenle
+                          </button>
                         </div>
                       </td>
                     </tr>
@@ -539,8 +805,10 @@ function SatislarContent() {
                     </div>
                     <div className="mt-1 text-[#111915] tabular-nums">
                       {createdSale.customer.full_name} ·{" "}
-                      {createdSale.animal.ear_tag_no} ·{" "}
-                      {DELIVERY_TYPE_LABELS[createdSale.delivery_type]} ·{" "}
+                      {createdSale.animal
+                        ? `${createdSale.animal.ear_tag_no} · ${DELIVERY_TYPE_LABELS[createdSale.delivery_type]}`
+                        : getSaleShareLabel(createdSale)}{" "}
+                      ·{" "}
                       {createdSale.computed_slaughter_time} · Kalan:{" "}
                       <strong>
                         {formatCurrency(createdSale.remaining_amount)}
@@ -564,14 +832,12 @@ function SatislarContent() {
                         snapshot?.settings.business_name || "Mandıra",
                       customerName: createdSale.customer.full_name,
                       saleCode: createdSale.sale_code,
-                      earTagNo: createdSale.animal.ear_tag_no,
-                      shareLabel:
-                        createdSale.animal.sale_mode === "tekil"
-                          ? "Tam Kurban"
-                          : `${createdSale.share_count} / ${createdSale.animal.total_shares} Hisse`,
+                      earTagNo: createdSale.animal?.ear_tag_no ?? null,
+                      shareLabel: getSaleShareLabel(createdSale),
                       deliveryType: createdSale.delivery_type,
-                      slaughterDay: createdSale.animal.slaughter_day,
-                      slaughterOrderNo: createdSale.animal.slaughter_order_no,
+                      slaughterDay: createdSale.animal?.slaughter_day ?? null,
+                      slaughterOrderNo:
+                        createdSale.animal?.slaughter_order_no ?? null,
                       computedSlaughterTime: createdSale.computed_slaughter_time,
                       agreedPrice: createdSale.agreed_price,
                       paidAmount: createdSale.paid_amount,
@@ -595,132 +861,57 @@ function SatislarContent() {
                   </div>
                 ) : null}
 
-                <div>
-                  <label className="block text-sm font-semibold text-[#111915]">
-                    1. Kurbanlık Seçimi (Boş hissesi olanlar)
-                  </label>
-                  <select
-                    required
-                    value={selectedAnimal?.id || ""}
-                    onChange={(e) => {
-                      const nextId = e.target.value;
-                      setSelectedAnimalId(nextId);
-                      setShareCount("1");
-                      setAgreedPrice("");
-                      const found = openAnimals.find((a) => a.id === nextId);
-                      setDeliveryType(
-                        found?.sale_mode === "tekil"
-                          ? found.delivery_type
-                          : "kesim_ve_sokum"
-                      );
-                    }}
-                    className="mt-1.5 w-full rounded-xl border border-[#C6D2CB] bg-white px-3 py-2.5 text-sm focus:border-[#14532D] focus:outline-none"
-                  >
-                    {openAnimals.length === 0 ? (
-                      <option value="">Satışa uygun boş kurbanlık yok</option>
-                    ) : (
-                      openAnimals.map((a) => (
-                        <option key={a.id} value={a.id}>
-                          {a.ear_tag_no} · {a.breed} (
-                          {a.sale_mode === "tekil"
-                            ? "Tekil"
-                            : `${a.available_shares}/${a.total_shares} boş`}
-                          ) · {formatCurrency(a.share_price)}
-                          {a.slaughter_order_no != null
-                            ? ` · ${a.slaughter_day}. Gün #${a.slaughter_order_no}`
-                            : " · Canlı Teslim"}
-                        </option>
-                      ))
-                    )}
-                  </select>
-
-                  {selectedAnimal ? (
-                    <div className="mt-3 flex flex-col gap-3.5 rounded-xl border border-[#DCE3DF] bg-[#F6F8F7] p-3.5 sm:flex-row sm:items-center">
-                      <div className="shrink-0 overflow-hidden rounded-lg border border-[#C6D2CB] bg-[#EDF2EF] sm:w-40">
-                        {selectedAnimal.photo_url ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img
-                            src={selectedAnimal.photo_url}
-                            alt={`Küpe No ${selectedAnimal.ear_tag_no}`}
-                            className="aspect-[4/3] w-full object-cover"
-                          />
-                        ) : (
-                          <div className="flex aspect-[4/3] items-center justify-center text-xs text-[#4E5D55]">
-                            Fotoğraf yok
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="min-w-0 flex-1 space-y-1.5 text-sm">
-                        <div className="flex flex-wrap items-baseline justify-between gap-2">
-                          <div className="font-extrabold text-[#111915] tabular-nums">
-                            {selectedAnimal.ear_tag_no}
-                          </div>
-                          <div className="font-bold text-[#14532D] tabular-nums">
-                            {formatCurrency(selectedAnimal.share_price)}
-                            {selectedAnimal.sale_mode === "hisseli"
-                              ? " / hisse"
-                              : " (tam)"}
-                          </div>
-                        </div>
-
-                        <div className="text-xs text-[#4E5D55]">
-                          {SPECIES_LABELS[selectedAnimal.species]} ·{" "}
-                          {selectedAnimal.breed}
-                          {selectedAnimal.pen_no
-                            ? ` · ${selectedAnimal.pen_no}`
-                            : ""}
-                        </div>
-
-                        <div className="grid grid-cols-2 gap-2 border-t border-[#DCE3DF] pt-2 text-xs tabular-nums sm:grid-cols-3">
-                          <div>
-                            <span className="text-[#4E5D55]">Canlı Kilo: </span>
-                            <strong className="text-[#111915]">
-                              {selectedAnimal.live_weight_kg
-                                ? `${selectedAnimal.live_weight_kg} kg`
-                                : "-"}
-                            </strong>
-                          </div>
-                          <div>
-                            <span className="text-[#4E5D55]">Karkas: </span>
-                            <strong className="text-[#111915]">
-                              {selectedAnimal.estimated_meat_kg
-                                ? `${selectedAnimal.estimated_meat_kg} kg`
-                                : "-"}
-                            </strong>
-                          </div>
-                          <div className="col-span-2 sm:col-span-1">
-                            <span className="text-[#4E5D55]">Durum: </span>
-                            <strong className="text-[#14532D]">
-                              {selectedAnimal.sale_mode === "tekil"
-                                ? "Tekil (Satışa Açık)"
-                                : `${selectedAnimal.available_shares} / ${selectedAnimal.total_shares} hisse boş`}
-                            </strong>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  ) : null}
+                {/* Satış Türü */}
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  {(
+                    [
+                      {
+                        id: "tam",
+                        title: "Tam Kurban",
+                        desc: "Müşteri bütün bir hayvanı alır; kesim şekli ve hayvan seçilir.",
+                      },
+                      {
+                        id: "hisse",
+                        title: "Hisse",
+                        desc: "Müşteri hisse tipi ve adedini seçer; hayvan ataması sonra yapılır.",
+                      },
+                    ] as const
+                  ).map((opt) => {
+                    const checked = saleType === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        aria-pressed={checked}
+                        onClick={() => {
+                          setSaleType(opt.id);
+                          setAgreedPrice("");
+                          setSaleError(null);
+                        }}
+                        className={`rounded-xl border p-3.5 text-left transition-colors duration-150 ${
+                          checked
+                            ? "border-[#14532D] bg-[#ECFDF3]"
+                            : "border-[#DCE3DF] bg-white hover:bg-[#F6F8F7]"
+                        }`}
+                      >
+                        <span className="block text-sm font-bold text-[#111915]">
+                          {opt.title}
+                        </span>
+                        <span className="mt-0.5 block text-xs leading-snug text-[#4E5D55]">
+                          {opt.desc}
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
 
-                {/* 2. Müşteri Seçimi */}
+                {/* 1. Müşteri Seçimi */}
                 <div className="space-y-3 border-t border-[#EDF2EF] pt-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-sm font-semibold text-[#111915]">
-                      2. Müşteri Seçimi
+                      1. Müşteri Seçimi
                     </span>
                     <div className="inline-flex rounded-lg bg-[#EDF2EF] p-0.5 text-xs">
-                      <button
-                        type="button"
-                        onClick={() => setCustomerMode("existing")}
-                        className={`rounded-md px-2.5 py-1 font-semibold ${
-                          customerMode === "existing"
-                            ? "bg-white text-[#111915]"
-                            : "text-[#4E5D55]"
-                        }`}
-                      >
-                        Kayıtlı Müşteri
-                      </button>
                       <button
                         type="button"
                         onClick={() => setCustomerMode("new")}
@@ -731,6 +922,17 @@ function SatislarContent() {
                         }`}
                       >
                         Hızlı Yeni Müşteri
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setCustomerMode("existing")}
+                        className={`rounded-md px-2.5 py-1 font-semibold ${
+                          customerMode === "existing"
+                            ? "bg-white text-[#111915]"
+                            : "text-[#4E5D55]"
+                        }`}
+                      >
+                        Kayıtlı Müşteri
                       </button>
                     </div>
                   </div>
@@ -779,113 +981,256 @@ function SatislarContent() {
                           )
                         }
                         placeholder="TC Kimlik No (11 hane)"
-                        className="rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm tabular-nums focus:border-[#14532D] focus:outline-none"
-                      />
-                      <input
-                        type="text"
-                        value={newCustomerAddress}
-                        onChange={(e) => setNewCustomerAddress(e.target.value)}
-                        placeholder="Adres / İlçe"
-                        className="rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm focus:border-[#14532D] focus:outline-none"
+                        className="rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm tabular-nums focus:border-[#14532D] focus:outline-none sm:col-span-2"
                       />
                     </div>
                   )}
                 </div>
 
-                {/* 3. Kesim ve Teslim Hizmet Şekli */}
-                <div className="space-y-2.5 border-t border-[#EDF2EF] pt-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-semibold text-[#111915]">
-                      3. Kesim ve Teslim Şekli
-                    </span>
-                    {selectedAnimal?.sale_mode === "hisseli" ? (
-                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#14532D]">
-                        <Lock className="h-3.5 w-3.5" />
-                        Hisseli kurbanda otomatik
+                {saleType === "hisse" ? (
+                  <>
+                    {/* 2. Hisse Tipi */}
+                    <div className="space-y-2.5 border-t border-[#EDF2EF] pt-4">
+                      <span className="text-sm font-semibold text-[#111915]">
+                        2. Hisse Tipi
                       </span>
-                    ) : null}
-                  </div>
-
-                  {selectedAnimal?.sale_mode === "hisseli" ? (
-                    <div className="rounded-xl border border-[#BBF7D0] bg-[#ECFDF3] p-3.5 text-sm">
-                      <div className="font-bold text-[#14532D]">
-                        Kesim ve Söküm Dahil
+                      <div className="grid gap-2.5 sm:grid-cols-2">
+                        {shareTiers.map((tier) => {
+                          const checked = shareTierPrice === tier.price;
+                          return (
+                            <button
+                              key={tier.price}
+                              type="button"
+                              aria-pressed={checked}
+                              onClick={() => {
+                                setShareTierPrice(tier.price);
+                                setAgreedPrice("");
+                              }}
+                              className={`rounded-xl border p-3.5 text-left transition-colors duration-150 ${
+                                checked
+                                  ? "border-[#14532D] bg-[#ECFDF3]"
+                                  : "border-[#DCE3DF] bg-white hover:bg-[#F6F8F7]"
+                              }`}
+                            >
+                              <span className="block text-base font-extrabold text-[#111915] tabular-nums">
+                                {formatCurrency(tier.price)}
+                              </span>
+                              <span className="mt-0.5 block text-xs text-[#4E5D55]">
+                                {tier.target_meat_kg
+                                  ? `Hisse başı yaklaşık ${tier.target_meat_kg} kg et hedeflenir`
+                                  : "Tek hisse bedeli"}
+                              </span>
+                            </button>
+                          );
+                        })}
                       </div>
-                      <p className="mt-0.5 text-xs text-[#4E5D55]">
-                        Hisseli büyükbaş kurbanlar otomatik olarak kesim ve
-                        söküm dahil kapsamında işlenir.
+                    </div>
+
+                    {/* 3. Hisse Adedi */}
+                    <div className="space-y-2.5 border-t border-[#EDF2EF] pt-4">
+                      <label className="block text-sm font-semibold text-[#111915]">
+                        3. Hisse Adedi
+                      </label>
+                      <div className="flex flex-wrap items-center gap-3">
+                        <select
+                          value={String(hisseCountNumber)}
+                          onChange={(e) => {
+                            setHisseCount(e.target.value);
+                            setAgreedPrice("");
+                          }}
+                          className="w-28 rounded-xl border border-[#C6D2CB] bg-white px-3 py-2 text-sm tabular-nums focus:border-[#14532D] focus:outline-none"
+                        >
+                          {[1, 2, 3, 4, 5, 6, 7].map((n) => (
+                            <option key={n} value={n}>
+                              {n} Hisse
+                            </option>
+                          ))}
+                        </select>
+                        {shareTierPrice ? (
+                          <span className="text-sm text-[#4E5D55] tabular-nums">
+                            {hisseCountNumber} × {formatCurrency(shareTierPrice)} ={" "}
+                            <strong className="text-[#111915]">
+                              {formatCurrency(hisseDefaultTotal)}
+                            </strong>
+                          </span>
+                        ) : (
+                          <span className="text-sm text-[#4E5D55]">
+                            Önce hisse tipini seçin
+                          </span>
+                        )}
+                      </div>
+                      <p className="rounded-xl border border-[#DCE3DF] bg-[#F6F8F7] px-3.5 py-2.5 text-xs leading-relaxed text-[#4E5D55]">
+                        Hayvan şimdi seçilmez. Hisse dağıtımı hayvanların
+                        kilosuna göre bayrama yakın yapılır; birden fazla hisse
+                        alan müşterinin hisseleri aynı hayvana atanır. Belgede
+                        kesim bilgisi atamaya kadar &quot;Hayvan ataması yapılınca
+                        bildirilecek&quot; olarak görünür.
                       </p>
                     </div>
-                  ) : (
-                    <div className="grid gap-2.5 sm:grid-cols-3">
-                      {DELIVERY_OPTIONS.map((opt) => {
-                        const checked = effectiveDeliveryType === opt;
-                        return (
-                          <label
-                            key={opt}
-                            className={`flex cursor-pointer flex-col rounded-xl border p-3 transition-colors duration-150 ${
-                              checked
-                                ? "border-[#14532D] bg-[#ECFDF3]"
-                                : "border-[#DCE3DF] bg-white hover:bg-[#F6F8F7]"
-                            }`}
-                          >
-                            <div className="flex items-center gap-2">
-                              <input
-                                type="radio"
-                                name="delivery_type"
-                                value={opt}
-                                checked={checked}
-                                onChange={() => setDeliveryType(opt)}
-                                className="h-4 w-4 accent-[#14532D]"
-                              />
-                              <span className="text-xs font-bold text-[#111915]">
-                                {DELIVERY_TYPE_SHORT[opt]}
+                  </>
+                ) : (
+                  <>
+                    {/* 2. Kesim ve Teslim Hizmet Şekli */}
+                    <div className="space-y-2.5 border-t border-[#EDF2EF] pt-4">
+                      <span className="text-sm font-semibold text-[#111915]">
+                        2. Kesim ve Teslim Şekli
+                      </span>
+
+                      <div className="grid gap-2.5 sm:grid-cols-3">
+                        {DELIVERY_OPTIONS.map((opt) => {
+                          const checked = deliveryType === opt;
+                          return (
+                            <label
+                              key={opt}
+                              className={`flex cursor-pointer flex-col rounded-xl border p-3 transition-colors duration-150 ${
+                                checked
+                                  ? "border-[#14532D] bg-[#ECFDF3]"
+                                  : "border-[#DCE3DF] bg-white hover:bg-[#F6F8F7]"
+                              }`}
+                            >
+                              <div className="flex items-center gap-2">
+                                <input
+                                  type="radio"
+                                  name="delivery_type"
+                                  value={opt}
+                                  checked={checked}
+                                  onChange={() => setDeliveryType(opt)}
+                                  className="h-4 w-4 accent-[#14532D]"
+                                />
+                                <span className="text-xs font-bold text-[#111915]">
+                                  {DELIVERY_TYPE_SHORT[opt]}
+                                </span>
+                              </div>
+                              <span className="mt-1.5 text-[11px] leading-snug text-[#4E5D55]">
+                                {DELIVERY_TYPE_DESCRIPTIONS[opt]}
                               </span>
-                            </div>
-                            <span className="mt-1.5 text-[11px] leading-snug text-[#4E5D55]">
-                              {DELIVERY_TYPE_DESCRIPTIONS[opt]}
+                            </label>
+                          );
+                        })}
+                      </div>
+
+                      {deliveryType === "canli_teslim" ? (
+                        <div>
+                          <label className="block text-sm font-medium text-[#111915]">
+                            Teslimat Adresi{" "}
+                            <span className="font-normal text-[#4E5D55]">
+                              (canlı teslim için)
                             </span>
                           </label>
-                        );
-                      })}
+                          <input
+                            type="text"
+                            value={deliveryAddress}
+                            onChange={(e) => setDeliveryAddress(e.target.value)}
+                            placeholder="Hayvanın götürüleceği adres"
+                            className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm focus:border-[#14532D] focus:outline-none"
+                          />
+                        </div>
+                      ) : null}
                     </div>
-                  )}
 
-                  {selectedAnimal ? (
-                    <div className="flex items-center justify-between gap-2 rounded-xl border border-[#DCE3DF] bg-[#F6F8F7] px-3.5 py-2.5 text-xs tabular-nums">
-                      <span className="inline-flex items-center gap-1.5 text-[#4E5D55]">
-                        <Clock className="h-3.5 w-3.5 text-[#14532D]" />
-                        Belgeye yazılacak tahmini kesim zamanı:
-                      </span>
-                      <strong className="font-bold text-[#14532D]">
-                        {estimatedTimePreview}
-                      </strong>
+                    {/* 3. Kurbanlık Seçimi */}
+                    <div className="space-y-3 border-t border-[#EDF2EF] pt-4">
+                      <label className="block text-sm font-semibold text-[#111915]">
+                        3. Kurbanlık Seçimi (Satışa açık tam kurbanlar)
+                      </label>
+                      <select
+                        required
+                        value={selectedAnimal?.id || ""}
+                        onChange={(e) => {
+                          setSelectedAnimalId(e.target.value);
+                          setAgreedPrice("");
+                        }}
+                        className="w-full rounded-xl border border-[#C6D2CB] bg-white px-3 py-2.5 text-sm focus:border-[#14532D] focus:outline-none"
+                      >
+                        <option value="">
+                          {openAnimals.length === 0
+                            ? "Satışa açık tam kurban yok"
+                            : "Kurbanlık seçin..."}
+                        </option>
+                        {openAnimals.map((a) => (
+                          <option key={a.id} value={a.id}>
+                            {a.ear_tag_no} · {a.breed} ·{" "}
+                            {formatCurrency(a.share_price)}
+                            {a.live_weight_kg ? ` · ${a.live_weight_kg} kg` : ""}
+                          </option>
+                        ))}
+                      </select>
+
+                      {selectedAnimal ? (
+                        <div className="flex flex-col gap-3.5 rounded-xl border border-[#DCE3DF] bg-[#F6F8F7] p-3.5 sm:flex-row sm:items-center">
+                          <div className="shrink-0 overflow-hidden rounded-lg border border-[#C6D2CB] bg-[#EDF2EF] sm:w-40">
+                            {selectedAnimal.photo_url ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img
+                                src={selectedAnimal.photo_url}
+                                alt={`Küpe No ${selectedAnimal.ear_tag_no}`}
+                                className="aspect-[4/3] w-full object-cover"
+                              />
+                            ) : (
+                              <div className="flex aspect-[4/3] items-center justify-center text-xs text-[#4E5D55]">
+                                Fotoğraf yok
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="min-w-0 flex-1 space-y-1.5 text-sm">
+                            <div className="flex flex-wrap items-baseline justify-between gap-2">
+                              <div className="font-extrabold text-[#111915] tabular-nums">
+                                {selectedAnimal.ear_tag_no}
+                              </div>
+                              <div className="font-bold text-[#14532D] tabular-nums">
+                                {formatCurrency(selectedAnimal.share_price)}
+                              </div>
+                            </div>
+
+                            <div className="text-xs text-[#4E5D55]">
+                              {SPECIES_LABELS[selectedAnimal.species]} ·{" "}
+                              {selectedAnimal.breed}
+                              {selectedAnimal.pen_no
+                                ? ` · ${selectedAnimal.pen_no}`
+                                : ""}
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-2 border-t border-[#DCE3DF] pt-2 text-xs tabular-nums">
+                              <div>
+                                <span className="text-[#4E5D55]">Canlı Kilo: </span>
+                                <strong className="text-[#111915]">
+                                  {selectedAnimal.live_weight_kg
+                                    ? `${selectedAnimal.live_weight_kg} kg`
+                                    : "-"}
+                                </strong>
+                              </div>
+                              <div>
+                                <span className="text-[#4E5D55]">Karkas: </span>
+                                <strong className="text-[#111915]">
+                                  {selectedAnimal.estimated_meat_kg
+                                    ? `${selectedAnimal.estimated_meat_kg} kg`
+                                    : "-"}
+                                </strong>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      ) : null}
+
+                      {selectedAnimal ? (
+                        <div className="flex items-center justify-between gap-2 rounded-xl border border-[#DCE3DF] bg-[#F6F8F7] px-3.5 py-2.5 text-xs tabular-nums">
+                          <span className="inline-flex items-center gap-1.5 text-[#4E5D55]">
+                            <Clock className="h-3.5 w-3.5 text-[#14532D]" />
+                            Belgeye yazılacak tahmini kesim zamanı:
+                          </span>
+                          <strong className="font-bold text-[#14532D]">
+                            {estimatedTimePreview}
+                          </strong>
+                        </div>
+                      ) : null}
                     </div>
-                  ) : null}
-                </div>
 
-                {/* 4. Fiyat ve Kapora */}
-                <div className="grid gap-4 border-t border-[#EDF2EF] pt-4 sm:grid-cols-3">
-                  <div>
-                    <label className="block text-sm font-medium text-[#111915]">
-                      Hisse Adedi
-                    </label>
-                    <input
-                      type="number"
-                      min={1}
-                      max={selectedAnimal?.available_shares ?? 1}
-                      disabled={selectedAnimal?.sale_mode === "tekil"}
-                      value={
-                        selectedAnimal?.sale_mode === "tekil" ? "1" : shareCount
-                      }
-                      onChange={(e) => {
-                        setShareCount(e.target.value);
-                        setAgreedPrice("");
-                      }}
-                      className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm tabular-nums disabled:bg-[#F6F8F7] focus:border-[#14532D] focus:outline-none"
-                    />
-                  </div>
+                  </>
+                )}
 
+                {/* 4. Fiyat ve Kapora (iki türde de) */}
+                <div className="grid gap-4 border-t border-[#EDF2EF] pt-4 sm:grid-cols-2">
                   <div>
                     <label className="block text-sm font-medium text-[#111915]">
                       Anlaşılan Tutar (₺) *
@@ -919,7 +1264,6 @@ function SatislarContent() {
                     />
                   </div>
                 </div>
-
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#F6F8F7] px-4 py-3 text-sm tabular-nums">
                   <span className="text-[#4E5D55]">
                     Hesaplanan Kalan Miktar:
@@ -982,7 +1326,10 @@ function SatislarContent() {
                   </button>
                   <button
                     type="submit"
-                    disabled={savingSale || !selectedAnimal}
+                    disabled={
+                      savingSale ||
+                      (saleType === "tam" ? !selectedAnimal : !shareTierPrice)
+                    }
                     className="rounded-xl bg-[#14532D] px-5 py-2 text-sm font-semibold text-white transition-colors duration-150 hover:bg-[#0F3F22] disabled:opacity-60"
                   >
                     {savingSale
@@ -992,6 +1339,485 @@ function SatislarContent() {
                 </div>
               </form>
             )}
+          </div>
+        </div>
+      ) : null}
+
+      {/* Satış Düzenle Modalı */}
+      {edit && editSale ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-[#DCE3DF] bg-white shadow-xl">
+            {/* Başlık */}
+            <div className="flex items-start justify-between gap-3 border-b border-[#DCE3DF] px-6 py-4">
+              <div className="flex min-w-0 items-start gap-2">
+                {edit.view !== "secim" ? (
+                  <button
+                    type="button"
+                    onClick={() => setEditView("secim")}
+                    aria-label="Geri"
+                    className="-ml-2 mt-0.5 rounded-lg p-1 text-[#4E5D55] hover:bg-[#EDF2EF]"
+                  >
+                    <ChevronLeft className="h-5 w-5" />
+                  </button>
+                ) : null}
+                <div className="min-w-0">
+                  <h2 className="text-lg font-extrabold text-[#111915]">
+                    {edit.view === "musteri"
+                      ? "Müşteri Bilgilerini Güncelle"
+                      : edit.view === "kesim"
+                        ? "Kesim Bilgilerini Güncelle"
+                        : "Satışı Düzenle"}
+                  </h2>
+                  <p className="truncate text-xs text-[#4E5D55] tabular-nums">
+                    {editSale.sale_code} · {editSale.customer.full_name} ·{" "}
+                    {editSale.animal
+                      ? `Küpe ${editSale.animal.ear_tag_no}`
+                      : getSaleShareLabel(editSale)}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEdit(null)}
+                aria-label="Kapat"
+                className="rounded-lg p-1.5 text-[#4E5D55] hover:bg-[#EDF2EF]"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {/* 1) Bölüm seçimi */}
+            {edit.view === "secim" ? (
+              <div className="space-y-5 px-6 py-5">
+                <p className="text-sm text-[#4E5D55]">
+                  Neyi güncellemek istiyorsunuz?
+                </p>
+
+                <div className="grid gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setEditView("musteri")}
+                    className="group flex items-center gap-4 rounded-xl border border-[#DCE3DF] bg-white p-4 text-left transition-colors duration-150 hover:border-[#14532D] hover:bg-[#F6F8F7]"
+                  >
+                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#ECFDF3] text-[#14532D]">
+                      <UserRound className="h-5 w-5" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-bold text-[#111915]">
+                        Müşteri Bilgilerini Güncelle
+                      </span>
+                      <span className="mt-0.5 block text-xs leading-snug text-[#4E5D55]">
+                        Ad soyad, telefon, TC ve not. Müşteriler
+                        sayfasında ve bu müşterinin tüm belgelerinde güncellenir.
+                      </span>
+                    </span>
+                    <ChevronRight className="h-4 w-4 shrink-0 text-[#4E5D55] transition-transform duration-150 group-hover:translate-x-0.5" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setEditView("kesim")}
+                    className="group flex items-center gap-4 rounded-xl border border-[#DCE3DF] bg-white p-4 text-left transition-colors duration-150 hover:border-[#14532D] hover:bg-[#F6F8F7]"
+                  >
+                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#ECFDF3] text-[#14532D]">
+                      <CalendarClock className="h-5 w-5" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-bold text-[#111915]">
+                        Kesim Bilgilerini Güncelle
+                      </span>
+                      <span className="mt-0.5 block text-xs leading-snug text-[#4E5D55]">
+                        Kesim günü, sıra no, saat, teslim şekli, hisse ve tutar.
+                        Özet, kesim sırası ve belgelere otomatik yansır.
+                      </span>
+                    </span>
+                    <ChevronRight className="h-4 w-4 shrink-0 text-[#4E5D55] transition-transform duration-150 group-hover:translate-x-0.5" />
+                  </button>
+                </div>
+
+                {/* Kayıt işlemleri */}
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#EDF2EF] pt-4">
+                  <span className="text-xs font-semibold text-[#4E5D55]">
+                    Kayıt işlemleri
+                  </span>
+                  <div className="flex flex-wrap gap-2">
+                    {editSale.sale_status !== "iptal" ? (
+                      <button
+                        type="button"
+                        onClick={() => handleCancelSale(editSale)}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-[#DCE3DF] px-3 py-1.5 text-xs font-semibold text-[#4E5D55] hover:bg-[#F6F8F7]"
+                      >
+                        <Archive className="h-3.5 w-3.5" />
+                        İptal Et / Arşivle
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteSale(editSale)}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Kalıcı Sil
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ) : null}
+
+            {/* 2) Müşteri bilgileri formu */}
+            {edit.view === "musteri" ? (
+              <form onSubmit={handleSaveEdit} className="space-y-4 px-6 py-5">
+                {editError ? (
+                  <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm font-medium text-red-800">
+                    {editError}
+                  </div>
+                ) : null}
+
+                <div>
+                  <label className="block text-sm font-medium text-[#111915]">
+                    Ad Soyad
+                  </label>
+                  <input
+                    required
+                    type="text"
+                    value={edit.customer.full_name ?? editSale.customer.full_name}
+                    onChange={(e) => updateCustomerField("full_name", e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm focus:border-[#14532D] focus:outline-none"
+                  />
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <label className="block text-sm font-medium text-[#111915]">
+                      Telefon
+                    </label>
+                    <input
+                      required
+                      type="tel"
+                      value={edit.customer.phone ?? editSale.customer.phone}
+                      onChange={(e) => updateCustomerField("phone", e.target.value)}
+                      placeholder="05XX XXX XX XX"
+                      className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm tabular-nums focus:border-[#14532D] focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-[#111915]">
+                      TC Kimlik No
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={11}
+                      value={edit.customer.tc_no ?? editSale.customer.tc_no ?? ""}
+                      onChange={(e) =>
+                        updateCustomerField(
+                          "tc_no",
+                          e.target.value.replace(/\D/g, "").slice(0, 11)
+                        )
+                      }
+                      placeholder="11 hane"
+                      className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm tabular-nums focus:border-[#14532D] focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                {editSale.delivery_type === "canli_teslim" ? (
+                  <div>
+                    <label className="block text-sm font-medium text-[#111915]">
+                      Teslimat Adresi{" "}
+                      <span className="font-normal text-[#4E5D55]">
+                        (canlı teslim için)
+                      </span>
+                    </label>
+                    <input
+                      type="text"
+                      value={edit.customer.address ?? editSale.customer.address ?? ""}
+                      onChange={(e) => updateCustomerField("address", e.target.value)}
+                      placeholder="Hayvanın götürüleceği adres"
+                      className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm focus:border-[#14532D] focus:outline-none"
+                    />
+                  </div>
+                ) : null}
+
+                <div>
+                  <label className="block text-sm font-medium text-[#111915]">
+                    Müşteri Notu
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={edit.customer.notes ?? editSale.customer.notes ?? ""}
+                    onChange={(e) => updateCustomerField("notes", e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm focus:border-[#14532D] focus:outline-none"
+                  />
+                </div>
+
+                {(() => {
+                  const otherCount = (snapshot?.sales ?? []).filter(
+                    (s) =>
+                      s.customer_id === editSale.customer_id && s.id !== editSale.id
+                  ).length;
+                  return otherCount > 0 ? (
+                    <p className="rounded-xl bg-[#F6F8F7] px-3.5 py-2.5 text-xs text-[#4E5D55]">
+                      Bu müşterinin {otherCount} satışı daha var; değişiklik
+                      hepsinde görünecek.
+                    </p>
+                  ) : null;
+                })()}
+
+                <div className="flex justify-end gap-2.5 border-t border-[#DCE3DF] pt-4">
+                  <button
+                    type="button"
+                    onClick={() => setEditView("secim")}
+                    className="rounded-xl border border-[#DCE3DF] px-4 py-2 text-sm font-semibold text-[#4E5D55] hover:bg-[#EDF2EF]"
+                  >
+                    Geri
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={savingEdit}
+                    className="rounded-xl bg-[#14532D] px-5 py-2 text-sm font-semibold text-white transition-colors duration-150 hover:bg-[#0F3F22] disabled:opacity-60"
+                  >
+                    {savingEdit ? "Kaydediliyor..." : "Müşteriyi Güncelle"}
+                  </button>
+                </div>
+              </form>
+            ) : null}
+
+            {/* 3) Kesim bilgileri formu */}
+            {edit.view === "kesim" && slaughterView ? (
+              <form onSubmit={handleSaveEdit} className="space-y-5 px-6 py-5">
+                {editError ? (
+                  <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm font-medium text-red-800">
+                    {editError}
+                  </div>
+                ) : null}
+
+                {/* Kesim sırası */}
+                {!editSale.animal ? (
+                  <p className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-sm text-amber-900">
+                    Bu hisse satışına henüz hayvan atanmadı. Kesim günü ve sırası,
+                    hayvan ataması yapıldıktan sonra burada düzenlenebilir.
+                  </p>
+                ) : (
+                <section className="space-y-3">
+                  <h3 className="text-xs font-bold uppercase tracking-wide text-[#4E5D55]">
+                    Kesim Sırası
+                  </h3>
+
+                  {editSale.animal.sale_mode === "tekil" ? (
+                    <div>
+                      <label className="block text-sm font-medium text-[#111915]">
+                        Kesim ve Teslim Şekli
+                      </label>
+                      <select
+                        value={slaughterView.deliveryType}
+                        onChange={(e) =>
+                          updateSlaughterField(
+                            "delivery_type",
+                            e.target.value as DeliveryType
+                          )
+                        }
+                        className="mt-1 w-full rounded-xl border border-[#C6D2CB] bg-white px-3 py-2 text-sm focus:border-[#14532D] focus:outline-none"
+                      >
+                        {DELIVERY_OPTIONS.map((opt) => (
+                          <option key={opt} value={opt}>
+                            {DELIVERY_TYPE_LABELS[opt]}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  ) : null}
+
+                  {slaughterView.deliveryType !== "canli_teslim" ? (
+                    <>
+                      <div className="grid gap-4 sm:grid-cols-2">
+                        <div>
+                          <label className="block text-sm font-medium text-[#111915]">
+                            Kesim Günü
+                          </label>
+                          <select
+                            value={slaughterView.day}
+                            onChange={(e) =>
+                              updateSlaughterField("slaughter_day", e.target.value)
+                            }
+                            className="mt-1 w-full rounded-xl border border-[#C6D2CB] bg-white px-3 py-2 text-sm focus:border-[#14532D] focus:outline-none"
+                          >
+                            {SLAUGHTER_DAYS.map((d) => (
+                              <option key={d} value={String(d)}>
+                                Bayramın {d}. Günü
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-sm font-medium text-[#111915]">
+                            Sıra No
+                          </label>
+                          <input
+                            type="number"
+                            min={1}
+                            value={slaughterView.orderNo}
+                            onChange={(e) =>
+                              updateSlaughterField("slaughter_order_no", e.target.value)
+                            }
+                            placeholder="Otomatik"
+                            className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm tabular-nums focus:border-[#14532D] focus:outline-none"
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-sm font-medium text-[#111915]">
+                          Özel Kesim Saati{" "}
+                          <span className="font-normal text-[#4E5D55]">
+                            (isteğe bağlı)
+                          </span>
+                        </label>
+                        <input
+                          type="text"
+                          value={slaughterView.customTime}
+                          onChange={(e) =>
+                            updateSlaughterField(
+                              "estimated_slaughter_time",
+                              e.target.value
+                            )
+                          }
+                          placeholder="Boş bırakılırsa sıraya göre otomatik hesaplanır"
+                          className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm focus:border-[#14532D] focus:outline-none"
+                        />
+                      </div>
+
+                      {slaughterView.conflict ? (
+                        <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
+                          <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                          <span>
+                            {slaughterView.day}. gün {slaughterView.orderNo}. sırada
+                            zaten küpe <strong>{slaughterView.conflict.ear_tag_no}</strong>{" "}
+                            var. Kaydederseniz iki kurban aynı sırada görünür.
+                          </span>
+                        </div>
+                      ) : null}
+                    </>
+                  ) : null}
+
+                  <div className="flex items-center justify-between gap-2 rounded-xl border border-[#DCE3DF] bg-[#F6F8F7] px-3.5 py-2.5 text-xs tabular-nums">
+                    <span className="inline-flex items-center gap-1.5 text-[#4E5D55]">
+                      <Clock className="h-3.5 w-3.5 text-[#14532D]" />
+                      Belgede görünecek saat
+                    </span>
+                    <strong className="text-right font-bold text-[#14532D]">
+                      {slaughterView.previewTime}
+                    </strong>
+                  </div>
+
+                  {editSale.animal.sale_mode === "hisseli" ? (
+                    <p className="text-xs text-[#4E5D55]">
+                      Bu kurban hisseli: kesim günü ve sırası, bu kurbandaki tüm
+                      hissedarların belgesinde değişir.
+                    </p>
+                  ) : null}
+                </section>
+                )}
+
+                {/* Hisse ve tutar */}
+                <section className="space-y-3 border-t border-[#EDF2EF] pt-4">
+                  <h3 className="text-xs font-bold uppercase tracking-wide text-[#4E5D55]">
+                    Hisse ve Tutar
+                  </h3>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div>
+                      <label className="block text-sm font-medium text-[#111915]">
+                        Hisse Adedi
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={editMaxShares}
+                        disabled={editSale.animal?.sale_mode === "tekil"}
+                        value={
+                          editSale.animal?.sale_mode === "tekil"
+                            ? "1"
+                            : slaughterView.shareCount
+                        }
+                        onChange={(e) =>
+                          updateSlaughterField("share_count", e.target.value)
+                        }
+                        className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm tabular-nums disabled:bg-[#F6F8F7] disabled:text-[#4E5D55] focus:border-[#14532D] focus:outline-none"
+                      />
+                      <p className="mt-1 text-xs text-[#4E5D55]">
+                        {editSale.animal?.sale_mode === "tekil"
+                          ? "Tam kurban"
+                          : `En fazla ${editMaxShares} hisse`}
+                      </p>
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-[#111915]">
+                        Anlaşılan Tutar (₺)
+                      </label>
+                      <input
+                        type="number"
+                        min={editSale.paid_amount}
+                        value={slaughterView.agreed}
+                        onChange={(e) =>
+                          updateSlaughterField("agreed_price", e.target.value)
+                        }
+                        className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm tabular-nums focus:border-[#14532D] focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#F6F8F7] px-4 py-3 text-sm tabular-nums">
+                    <span className="text-[#4E5D55]">
+                      Ödenen:{" "}
+                      <strong className="text-[#15803D]">
+                        {formatCurrency(editSale.paid_amount)}
+                      </strong>
+                    </span>
+                    <span className="text-[#4E5D55]">
+                      Kalan:{" "}
+                      <strong className="text-[#B91C1C]">
+                        {formatCurrency(slaughterView.remaining)}
+                      </strong>
+                    </span>
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium text-[#111915]">
+                      Satış Notu
+                    </label>
+                    <input
+                      type="text"
+                      value={slaughterView.saleNotes}
+                      onChange={(e) =>
+                        updateSlaughterField("sale_notes", e.target.value)
+                      }
+                      className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm focus:border-[#14532D] focus:outline-none"
+                    />
+                  </div>
+                </section>
+
+                <div className="flex justify-end gap-2.5 border-t border-[#DCE3DF] pt-4">
+                  <button
+                    type="button"
+                    onClick={() => setEditView("secim")}
+                    className="rounded-xl border border-[#DCE3DF] px-4 py-2 text-sm font-semibold text-[#4E5D55] hover:bg-[#EDF2EF]"
+                  >
+                    Geri
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={savingEdit}
+                    className="rounded-xl bg-[#14532D] px-5 py-2 text-sm font-semibold text-white transition-colors duration-150 hover:bg-[#0F3F22] disabled:opacity-60"
+                  >
+                    {savingEdit ? "Kaydediliyor..." : "Kesim Bilgilerini Kaydet"}
+                  </button>
+                </div>
+              </form>
+            ) : null}
           </div>
         </div>
       ) : null}

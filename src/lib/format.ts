@@ -110,15 +110,38 @@ export function getDeliveryTypeTone(deliveryType: DeliveryType): string {
   }
 }
 
+/** Hisse satışında hayvan atanana kadar kesim saati yerine gösterilen metin */
+export const UNASSIGNED_ANIMAL_TEXT = "Hayvan ataması bekleniyor";
+
+/** Satışın hisse/tam etiketi: "Tam Kurban" veya "2 Hisse (42.000 ₺)" */
+export function getSaleShareLabel(sale: {
+  sale_type: "tam" | "hisse";
+  share_count: number;
+  share_unit_price: number | null;
+  animal?: { sale_mode: "tekil" | "hisseli"; total_shares: number } | null;
+}): string {
+  if (sale.sale_type === "hisse") {
+    const price =
+      sale.share_unit_price != null
+        ? ` (${formatCurrency(sale.share_unit_price)})`
+        : "";
+    return `${sale.share_count} Hisse${price}`;
+  }
+  if (sale.animal && sale.animal.sale_mode === "hisseli") {
+    return `${sale.share_count} / ${sale.animal.total_shares} Hisse`;
+  }
+  return "Tam Kurban";
+}
+
 export function buildCustomerWhatsAppLink(params: {
   phone: string;
   businessName: string;
   customerName: string;
   saleCode: string;
-  earTagNo: string;
+  earTagNo: string | null;
   shareLabel: string;
   deliveryType: DeliveryType;
-  slaughterDay: number;
+  slaughterDay: number | null;
   slaughterOrderNo: number | null;
   computedSlaughterTime: string;
   agreedPrice: number;
@@ -129,17 +152,20 @@ export function buildCustomerWhatsAppLink(params: {
   const waPhone = toWhatsAppPhone(params.phone);
   const trackingUrl = `${params.baseUrl.replace(/\/$/, "")}/sorgula?kod=${encodeURIComponent(params.saleCode)}`;
 
-  const scheduleLine =
-    params.deliveryType === "canli_teslim"
+  const scheduleLine = !params.earTagNo
+    ? "Kesim Planı: Hayvan ataması yapılınca bildirilecek"
+    : params.deliveryType === "canli_teslim"
       ? "Teslim: Canlı Teslim (Kesim sırasına dahil değildir)"
-      : `Kesim Planı: Bayram ${params.slaughterDay}. Gün · Sıra #${params.slaughterOrderNo ?? "-"} · Tahmini Kesim: ${params.computedSlaughterTime}`;
+      : `Kesim Planı: Bayram ${params.slaughterDay ?? "-"}. Gün · Sıra #${params.slaughterOrderNo ?? "-"} · Tahmini Kesim: ${params.computedSlaughterTime}`;
 
   const lines = [
     `Selamün Aleyküm Sayın ${params.customerName},`,
     `${params.businessName} kurban kaydınızın bilgileri:`,
     "",
     `Belge No: ${params.saleCode}`,
-    `Küpe No: ${params.earTagNo} (${params.shareLabel})`,
+    params.earTagNo
+      ? `Küpe No: ${params.earTagNo} (${params.shareLabel})`
+      : `Hisse: ${params.shareLabel}`,
     `Hizmet Şekli: ${DELIVERY_TYPE_LABELS[params.deliveryType]}`,
     scheduleLine,
     `Toplam Tutar: ${formatCurrency(params.agreedPrice)}`,

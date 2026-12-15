@@ -2,9 +2,22 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { Edit3, Phone, Plus, Search, UserPlus, X } from "lucide-react";
+import {
+  Edit3,
+  Phone,
+  PieChart,
+  Plus,
+  Search,
+  Trash2,
+  UserPlus,
+  X,
+} from "lucide-react";
 import { usePanel } from "@/components/panel-context";
-import { formatCurrency, formatPhoneTR } from "@/lib/format";
+import {
+  formatCurrency,
+  formatPhoneTR,
+  getSaleShareLabel,
+} from "@/lib/format";
 import type { Customer } from "@/types/mandira";
 
 interface CustomerFormState {
@@ -12,7 +25,6 @@ interface CustomerFormState {
   full_name: string;
   phone: string;
   tc_no: string;
-  address: string;
   notes: string;
 }
 
@@ -22,7 +34,6 @@ function emptyCustomerForm(): CustomerFormState {
     full_name: "",
     phone: "",
     tc_no: "",
-    address: "",
     notes: "",
   };
 }
@@ -82,7 +93,6 @@ export default function MusterilerPage() {
       full_name: c.full_name,
       phone: c.phone,
       tc_no: c.tc_no ?? "",
-      address: c.address ?? "",
       notes: c.notes ?? "",
     });
     setFormError(null);
@@ -103,7 +113,6 @@ export default function MusterilerPage() {
           full_name: form.full_name,
           phone: form.phone,
           tc_no: form.tc_no || null,
-          address: form.address || null,
           notes: form.notes || null,
         }),
       });
@@ -116,6 +125,30 @@ export default function MusterilerPage() {
     } finally {
       setSaving(false);
     }
+  }
+
+  async function handleDelete(c: Customer) {
+    const linked = (snapshot?.sales ?? []).filter((s) => s.customer_id === c.id);
+    if (linked.length > 0) {
+      window.alert(
+        `${c.full_name} adına kayıtlı ${linked.length} satış var (${linked
+          .map((s) => s.sale_code)
+          .join(", ")}).\n\nMüşteriyi silmeden önce Satışlar sayfasından bu satışları silin veya "Düzenle" ile başka bir müşteriye aktarın.`
+      );
+      return;
+    }
+    const ok = window.confirm(
+      `${c.full_name} müşteri kaydı KALICI olarak silinecek. Bu işlem geri alınamaz.\n\nSilmek istediğinize emin misiniz?`
+    );
+    if (!ok) return;
+    const res = await fetch(`/api/customers/${c.id}`, { method: "DELETE" });
+    const data = (await res.json()) as { error?: string };
+    if (!res.ok) {
+      window.alert(data.error || "Müşteri silinemedi.");
+      return;
+    }
+    if (form.id === c.id) setModalOpen(false);
+    await refresh();
   }
 
   return (
@@ -131,14 +164,23 @@ export default function MusterilerPage() {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={openNew}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#14532D] px-4 py-2.5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-[#0F3F22]"
-        >
-          <Plus className="h-4 w-4" />
-          Yeni Müşteri Ekle
-        </button>
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <Link
+            href="/panel/satislar?yeni=1&tur=hisse"
+            className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#14532D] bg-white px-4 py-2.5 text-sm font-semibold text-[#14532D] transition-colors duration-150 hover:bg-[#ECFDF3]"
+          >
+            <PieChart className="h-4 w-4" />
+            Hisse Müşterisi Ekle
+          </Link>
+          <button
+            type="button"
+            onClick={openNew}
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#14532D] px-4 py-2.5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-[#0F3F22]"
+          >
+            <Plus className="h-4 w-4" />
+            Yeni Müşteri Ekle
+          </button>
+        </div>
       </div>
 
       <div className="rounded-2xl border border-[#DCE3DF] bg-white p-4">
@@ -182,11 +224,6 @@ export default function MusterilerPage() {
                       <div className="font-bold text-[#111915]">
                         {customer.full_name}
                       </div>
-                      {customer.address ? (
-                        <div className="text-xs text-[#4E5D55]">
-                          {customer.address}
-                        </div>
-                      ) : null}
                       {customer.notes ? (
                         <div className="mt-0.5 text-xs text-[#4E5D55]">
                           Not: {customer.notes}
@@ -223,11 +260,14 @@ export default function MusterilerPage() {
                               >
                                 {s.sale_code}
                               </Link>{" "}
-                              · {s.animal.ear_tag_no} (
-                              {s.animal.sale_mode === "tekil"
-                                ? "Tam"
-                                : `${s.share_count} Hisse`}
-                              )
+                              ·{" "}
+                              {s.animal
+                                ? `${s.animal.ear_tag_no} (${
+                                    s.animal.sale_mode === "tekil"
+                                      ? "Tam"
+                                      : `${s.share_count} Hisse`
+                                  })`
+                                : `${getSaleShareLabel(s)} · Atama bekliyor`}
                             </div>
                           ))}
                         </div>
@@ -258,6 +298,15 @@ export default function MusterilerPage() {
                         >
                           <Edit3 className="h-3.5 w-3.5" />
                           Düzenle
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(customer)}
+                          title="Müşteriyi sil"
+                          className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          Sil
                         </button>
                       </div>
                     </td>
@@ -344,21 +393,6 @@ export default function MusterilerPage() {
                     className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm tabular-nums focus:border-[#14532D] focus:outline-none"
                   />
                 </div>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-[#111915]">
-                  Adres / İlçe
-                </label>
-                <input
-                  type="text"
-                  value={form.address}
-                  onChange={(e) =>
-                    setForm({ ...form, address: e.target.value })
-                  }
-                  placeholder="Örn. Selçuklu / Konya"
-                  className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm focus:border-[#14532D] focus:outline-none"
-                />
               </div>
 
               <div>

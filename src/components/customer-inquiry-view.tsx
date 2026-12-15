@@ -228,10 +228,7 @@ export function CustomerInquiryView({
         {data && data.results.length > 0 ? (
           <div className="mt-10 space-y-6">
             {data.results.map((rec) => {
-              const shareText =
-                rec.sale_mode === "tekil"
-                  ? "Tam Kurban"
-                  : `${rec.share_count} / ${rec.total_shares} Hisse`;
+              const shareText = rec.share_label;
 
               return (
                 <article
@@ -272,12 +269,14 @@ export function CustomerInquiryView({
                           // eslint-disable-next-line @next/next/no-img-element
                           <img
                             src={rec.photo_url}
-                            alt={`Küpe No ${rec.ear_tag_no}`}
+                            alt={`Küpe No ${rec.ear_tag_no ?? ""}`}
                             className="aspect-[4/3] w-full object-cover"
                           />
                         ) : (
-                          <div className="flex aspect-[4/3] items-center justify-center text-sm text-[#4E5D55]">
-                            Kurban fotoğrafı eklenmemiş
+                          <div className="flex aspect-[4/3] items-center justify-center px-4 text-center text-sm text-[#4E5D55]">
+                            {rec.animal_assigned
+                              ? "Kurban fotoğrafı eklenmemiş"
+                              : "Hayvan ataması yapılınca fotoğraf burada görünecek"}
                           </div>
                         )}
                       </div>
@@ -285,13 +284,15 @@ export function CustomerInquiryView({
                         <div className="border-t border-[#DCE3DF] pt-2">
                           <div className="text-[#4E5D55]">Küpe No</div>
                           <div className="font-bold text-[#111915] tabular-nums">
-                            {rec.ear_tag_no}
+                            {rec.ear_tag_no ?? "Atanmadı"}
                           </div>
                         </div>
                         <div className="border-t border-[#DCE3DF] pt-2">
                           <div className="text-[#4E5D55]">Tür / Irk</div>
                           <div className="font-semibold text-[#111915]">
-                            {SPECIES_LABELS[rec.species]} · {rec.breed}
+                            {rec.species
+                              ? `${SPECIES_LABELS[rec.species]} · ${rec.breed ?? ""}`
+                              : "-"}
                           </div>
                         </div>
                         <div className="border-t border-[#DCE3DF] pt-2">
@@ -317,7 +318,19 @@ export function CustomerInquiryView({
                             : "Kesim sırası ve tahmini kesim zamanı"}
                         </h3>
 
-                        {rec.delivery_type === "canli_teslim" ? (
+                        {!rec.animal_assigned ? (
+                          <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
+                            <div className="font-bold">
+                              Hayvan ataması bekleniyor
+                            </div>
+                            <p className="mt-1 text-amber-900">
+                              Hisseniz kayda alındı. Hisse dağıtımı
+                              hayvanların kilosuna göre bayrama yakın yapılır;
+                              hayvanınız belirlenince kesim sırası ve tahmini
+                              saat burada görünecek.
+                            </p>
+                          </div>
+                        ) : rec.delivery_type === "canli_teslim" ? (
                           <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
                             <div className="font-bold">
                               Canlı Teslim (Kesimsiz)
@@ -437,10 +450,16 @@ export function CustomerInquiryView({
           <span className="font-semibold text-[#111915]">{businessName}</span>
           <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
             {settings?.business_address ? (
-              <span className="inline-flex items-center gap-1.5">
+              <a
+                href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(settings.business_address)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Yol tarifi al"
+                className="inline-flex items-center gap-1.5 hover:text-[#14532D] hover:underline"
+              >
                 <MapPin className="h-4 w-4 text-[#14532D]" />
                 {settings.business_address}
-              </span>
+              </a>
             ) : null}
             {settings?.business_phone ? (
               <a

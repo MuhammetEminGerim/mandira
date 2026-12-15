@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireAdminApi } from "@/lib/auth";
-import { getSaleById, updateSale } from "@/lib/data-service";
+import { deleteSale, getSaleById, updateSale } from "@/lib/data-service";
 
 export const dynamic = "force-dynamic";
 
@@ -40,6 +40,23 @@ export async function PATCH(
   } catch (err) {
     const message =
       err instanceof Error ? err.message : "Satış güncellenemedi.";
+    return NextResponse.json({ error: message }, { status: 400 });
+  }
+}
+
+export async function DELETE(
+  _request: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  const auth = await requireAdminApi();
+  if (auth.errorResponse) return auth.errorResponse;
+
+  try {
+    const { id } = await context.params;
+    await deleteSale(id);
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Satış silinemedi.";
     return NextResponse.json({ error: message }, { status: 400 });
   }
 }

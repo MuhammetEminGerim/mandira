@@ -10,6 +10,7 @@ import {
   ListOrdered,
   LogOut,
   MessageSquare,
+  PieChart,
   Settings,
   UserCheck,
   Users,
@@ -23,12 +24,16 @@ const NAV_ITEMS = [
   { href: "/panel/kurbanliklar", label: "Kurbanlıklar", icon: Beef },
   { href: "/panel/musteriler", label: "Müşteriler", icon: Users },
   { href: "/panel/satislar", label: "Satış ve Atama", icon: ClipboardList },
+  { href: "/panel/hisse-atama", label: "Hisse Atama", icon: PieChart },
   { href: "/panel/kesim-sirasi", label: "Kesim Sırası", icon: ListOrdered },
   { href: "/panel/whatsapp-bot", label: "WhatsApp Bot", icon: MessageSquare },
   { href: "/panel/ayarlar", label: "Ayarlar", icon: Settings },
 ];
 
-const MOBILE_NAV_ITEMS = NAV_ITEMS.slice(0, 5);
+// Alt menü 5 kısayolla sınırlı; Hisse Atama üst menüden açılır
+const MOBILE_NAV_ITEMS = NAV_ITEMS.filter(
+  (item) => item.href !== "/panel/hisse-atama"
+).slice(0, 5);
 
 function PanelShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -148,28 +153,6 @@ function PanelShell({ children }: { children: React.ReactNode }) {
       <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
         {snapshot ? (
           <div className="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#DCE3DF] bg-white px-4 py-2.5 text-sm text-[#4E5D55]">
-            {snapshot.meta.supabase_connected ? (
-              <span>
-                Veritabanı:{" "}
-                <strong className="text-[#14532D]">
-                  Supabase Bulut Bağlı (Canlı Ortak Veritabanı)
-                </strong>
-              </span>
-            ) : (
-              <span>
-                Çalışma modu:{" "}
-                <strong className="text-[#111915]">Yerel Demo Veritabanı</strong>{" "}
-                (tüm eklemeler anında kaydedilir; arkadaşınızın Supabase
-                bilgilerini{" "}
-                <Link
-                  href="/panel/ayarlar"
-                  className="font-semibold text-[#14532D] underline underline-offset-2"
-                >
-                  Ayarlar
-                </Link>{" "}
-                bölümünden bağlayabilirsiniz).
-              </span>
-            )}
             <span className="tabular-nums font-medium text-[#111915]">
               Kayıt yapan: {user?.display_name ?? "-"}
             </span>

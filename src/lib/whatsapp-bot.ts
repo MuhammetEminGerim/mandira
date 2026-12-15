@@ -20,13 +20,11 @@ function formatSingleRecordBlock(
   rec: PublicInquiryRecord,
   baseUrl: string
 ): string {
-  const shareText =
-    rec.sale_mode === "tekil"
-      ? "Tam Kurban"
-      : `${rec.share_count} / ${rec.total_shares} Hisse`;
+  const shareText = rec.share_label;
 
-  const scheduleLines =
-    rec.delivery_type === "canli_teslim"
+  const scheduleLines = !rec.animal_assigned
+    ? ["Kesim Planı: Hayvan ataması yapılınca bildirilecek"]
+    : rec.delivery_type === "canli_teslim"
       ? ["Teslim Şekli: Canlı Teslim (Kesim sırasına dahil değildir)"]
       : [
           `Kesim Planı: Bayram ${rec.slaughter_day}. Gün · Sıra #${rec.slaughter_order_no ?? "-"}`,
@@ -38,7 +36,9 @@ function formatSingleRecordBlock(
   return [
     `Sayın ${rec.customer_name}`,
     `Belge No: ${rec.sale_code}`,
-    `Küpe No: ${rec.ear_tag_no} (${rec.breed} - ${shareText})`,
+    rec.animal_assigned
+      ? `Küpe No: ${rec.ear_tag_no} (${rec.breed} - ${shareText})`
+      : `Hisse: ${shareText}`,
     `Hizmet Şekli: ${DELIVERY_TYPE_LABELS[rec.delivery_type]}`,
     ...scheduleLines,
     `Ödeme: Toplam ${formatCurrency(rec.agreed_price)} | Ödenen ${formatCurrency(rec.paid_amount)} | Kalan ${formatCurrency(rec.remaining_amount)}`,

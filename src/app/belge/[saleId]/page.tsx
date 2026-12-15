@@ -28,6 +28,7 @@ import {
   PAYMENT_METHOD_LABELS,
   PAYMENT_TYPE_LABELS,
   SPECIES_LABELS,
+  getSaleShareLabel,
 } from "@/lib/format";
 import { DELIVERY_TYPE_LABELS } from "@/lib/slaughter-schedule";
 import type { MandiraSettings, SaleWithDetails } from "@/types/mandira";
@@ -207,20 +208,17 @@ export default function BelgePage() {
         });
         return;
       }
-      const shareLabel =
-        sale.animal.sale_mode === "tekil"
-          ? "Tam Kurban"
-          : `${sale.share_count} / ${sale.animal.total_shares} Hisse`;
+      const shareLabel = getSaleShareLabel(sale);
       const wa = buildCustomerWhatsAppLink({
         phone: sale.customer.phone,
         businessName: settings.business_name,
         customerName: sale.customer.full_name,
         saleCode: sale.sale_code,
-        earTagNo: sale.animal.ear_tag_no,
+        earTagNo: sale.animal?.ear_tag_no ?? null,
         shareLabel,
         deliveryType: sale.delivery_type,
-        slaughterDay: sale.animal.slaughter_day,
-        slaughterOrderNo: sale.animal.slaughter_order_no,
+        slaughterDay: sale.animal?.slaughter_day ?? null,
+        slaughterOrderNo: sale.animal?.slaughter_order_no ?? null,
         computedSlaughterTime: sale.computed_slaughter_time,
         agreedPrice: sale.agreed_price,
         paidAmount: sale.paid_amount,
@@ -283,20 +281,20 @@ export default function BelgePage() {
 
   const logoSrc = settings.logo_url || "/farm-logo-default.svg";
   const shareText =
-    sale.animal.sale_mode === "tekil"
+    sale.animal && sale.animal.sale_mode === "tekil"
       ? "Tam Kurban (Tekil)"
-      : `${sale.share_count} / ${sale.animal.total_shares} Hisse`;
+      : getSaleShareLabel(sale);
 
   const waUrl = buildCustomerWhatsAppLink({
     phone: sale.customer.phone,
     businessName: settings.business_name,
     customerName: sale.customer.full_name,
     saleCode: sale.sale_code,
-    earTagNo: sale.animal.ear_tag_no,
+    earTagNo: sale.animal?.ear_tag_no ?? null,
     shareLabel: shareText,
     deliveryType: sale.delivery_type,
-    slaughterDay: sale.animal.slaughter_day,
-    slaughterOrderNo: sale.animal.slaughter_order_no,
+    slaughterDay: sale.animal?.slaughter_day ?? null,
+    slaughterOrderNo: sale.animal?.slaughter_order_no ?? null,
     computedSlaughterTime: sale.computed_slaughter_time,
     agreedPrice: sale.agreed_price,
     paidAmount: sale.paid_amount,
@@ -467,9 +465,9 @@ export default function BelgePage() {
                     {DELIVERY_TYPE_LABELS[sale.delivery_type]}
                   </dd>
                 </div>
-                {sale.customer.address ? (
+                {sale.delivery_type === "canli_teslim" && sale.customer.address ? (
                   <div className="col-span-2">
-                    <dt className="text-[10px] text-[#4E5D55]">Adres</dt>
+                    <dt className="text-[10px] text-[#4E5D55]">Teslimat Adresi</dt>
                     <dd className="text-xs font-medium leading-tight text-[#111915]">
                       {sale.customer.address}
                     </dd>
@@ -488,7 +486,18 @@ export default function BelgePage() {
                   : "Kesim Sırası ve Tahmini Zaman"}
               </div>
 
-              {sale.delivery_type === "canli_teslim" ? (
+              {!sale.animal ? (
+                <div className="mt-2 space-y-1">
+                  <div className="text-base font-extrabold text-[#14532D]">
+                    Hayvan ataması yapılınca bildirilecek
+                  </div>
+                  <p className="text-xs leading-snug text-[#4E5D55]">
+                    Hisse dağıtımı hayvanların kilosuna göre bayrama yakın
+                    yapılır; kesim günü, sıra no ve tahmini saat o zaman
+                    belgeye eklenir.
+                  </p>
+                </div>
+              ) : sale.delivery_type === "canli_teslim" ? (
                 <div className="mt-2 space-y-1">
                   <div className="text-base font-extrabold text-[#14532D]">
                     Canlı Teslim (Kesimsiz)
@@ -537,7 +546,7 @@ export default function BelgePage() {
             <div className="mt-2 grid grid-cols-12 items-center gap-3.5">
               <div className="col-span-4">
                 <div className="overflow-hidden rounded-lg border border-[#C6D2CB] bg-[#EDF2EF]">
-                  {sale.animal.photo_url ? (
+                  {sale.animal?.photo_url ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
                       src={sale.animal.photo_url}
@@ -556,13 +565,15 @@ export default function BelgePage() {
                 <div className="col-span-2 rounded-lg border border-[#DCE3DF] bg-[#F6F8F7] px-2.5 py-1">
                   <dt className="text-[10px] text-[#4E5D55]">Küpe Numarası</dt>
                   <dd className="text-base font-extrabold leading-tight text-[#111915]">
-                    {sale.animal.ear_tag_no}
+                    {sale.animal?.ear_tag_no ?? "Atama bekleniyor"}
                   </dd>
                 </div>
                 <div>
                   <dt className="text-[10px] text-[#4E5D55]">Tür / Irk</dt>
                   <dd className="text-sm font-bold leading-tight text-[#111915]">
-                    {SPECIES_LABELS[sale.animal.species]} · {sale.animal.breed}
+                    {sale.animal
+                      ? `${SPECIES_LABELS[sale.animal.species]} · ${sale.animal.breed}`
+                      : "-"}
                   </dd>
                 </div>
                 <div>
@@ -576,7 +587,7 @@ export default function BelgePage() {
                 <div>
                   <dt className="text-[10px] text-[#4E5D55]">Canlı Ağırlık</dt>
                   <dd className="text-sm font-semibold leading-tight text-[#111915]">
-                    {sale.animal.live_weight_kg
+                    {sale.animal?.live_weight_kg
                       ? `${sale.animal.live_weight_kg} kg`
                       : "-"}
                   </dd>
@@ -586,10 +597,10 @@ export default function BelgePage() {
                     Tahmini Karkas / Padok
                   </dt>
                   <dd className="text-sm font-semibold leading-tight text-[#111915]">
-                    {sale.animal.estimated_meat_kg
+                    {sale.animal?.estimated_meat_kg
                       ? `${sale.animal.estimated_meat_kg} kg`
                       : "-"}
-                    {sale.animal.pen_no ? ` · ${sale.animal.pen_no}` : ""}
+                    {sale.animal?.pen_no ? ` · ${sale.animal.pen_no}` : ""}
                   </dd>
                 </div>
               </dl>

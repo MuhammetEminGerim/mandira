@@ -1,7 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { extractDigits, maskTcNo } from "@/lib/format";
+import {
+  extractDigits,
+  getSaleShareLabel,
+  maskTcNo,
+  UNASSIGNED_ANIMAL_TEXT,
+} from "@/lib/format";
 import { createInitialSeedStore } from "@/lib/seed-data";
 import {
   calculateEstimatedSlaughterTime,
@@ -31,7 +36,9 @@ import type {
   Sale,
   SaleMode,
   SaleStatus,
+  SaleType,
   SaleWithDetails,
+  ShareTier,
   SlaughterStatus,
   WhatsAppLog,
 } from "@/types/mandira";
@@ -54,12 +61,30 @@ function normalizeDeliveryType(
   return "kesim_ve_sokum";
 }
 
+function normalizeShareTiers(raw: unknown, fallback: ShareTier[]): ShareTier[] {
+  if (!Array.isArray(raw)) return fallback;
+  const tiers = raw
+    .map((t) => {
+      const item = t as Partial<ShareTier> | null;
+      const price = Number(item?.price);
+      const kg = Number(item?.target_meat_kg);
+      return {
+        price: Number.isFinite(price) ? Math.round(price) : 0,
+        target_meat_kg: Number.isFinite(kg) && kg > 0 ? kg : null,
+      };
+    })
+    .filter((t) => t.price > 0)
+    .sort((a, b) => b.price - a.price);
+  return tiers.length > 0 ? tiers : fallback;
+}
+
 function normalizeSettings(raw: Partial<MandiraSettings> | null | undefined): MandiraSettings {
   const defaults = createInitialSeedStore().settings;
   return {
     ...defaults,
     ...(raw ?? {}),
     id: 1,
+    share_tiers: normalizeShareTiers(raw?.share_tiers, defaults.share_tiers),
     logo_url: raw?.logo_url ?? null,
     slaughter_start_time:
       raw?.slaughter_start_time || DEFAULT_SLAUGHTER_ALGORITHM.slaughter_start_time,
@@ -89,6 +114,8 @@ function normalizeStore(parsed: MandiraStore): MandiraStore {
       ...a,
       sale_mode: saleMode,
       delivery_type: deliveryType,
+      share_tier_price:
+        a.share_tier_price != null ? Number(a.share_tier_price) : null,
       slaughter_order_no:
         deliveryType === "canli_teslim"
           ? null
@@ -100,8 +127,10 @@ function normalizeStore(parsed: MandiraStore): MandiraStore {
 
   const animalMap = new Map<string, Animal>(animals.map((a) => [a.id, a]));
   const sales: Sale[] = (parsed.sales ?? []).map((s) => {
-    const animal = animalMap.get(s.animal_id);
-    const saleMode: SaleMode = animal?.sale_mode ?? "hisseli";
+    const animal = s.animal_id ? animalMap.get(s.animal_id) : undefined;
+    const saleType = s.sale_type === "hisse" ? "hisse" : "tam";
+    const saleMode: SaleMode =
+      saleType === "hisse" ? "hisseli" : animal?.sale_mode ?? "hisseli";
     const deliveryType = normalizeDeliveryType(
       s.delivery_type ?? animal?.delivery_type,
       saleMode
@@ -109,9 +138,12 @@ function normalizeStore(parsed: MandiraStore): MandiraStore {
     return {
       id: s.id,
       sale_code: s.sale_code,
-      animal_id: s.animal_id,
+      sale_type: saleType,
+      animal_id: s.animal_id ?? null,
       customer_id: s.customer_id,
       share_count: Number(s.share_count),
+      share_unit_price:
+        s.share_unit_price != null ? Number(s.share_unit_price) : null,
       delivery_type: deliveryType,
       agreed_price: Number(s.agreed_price),
       deposit_amount: Number(s.deposit_amount),
@@ -215,7 +247,7 @@ function buildSnapshotFromStore(store: MandiraStore): AdminSnapshot {
   const activeSalesCountByAnimal = new Map<string, number>();
 
   for (const sale of store.sales) {
-    if (sale.sale_status === "iptal") continue;
+    if (sale.sale_status === "iptal" || !sale.animal_id) continue;
     soldSharesByAnimal.set(
       sale.animal_id,
       (soldSharesByAnimal.get(sale.animal_id) ?? 0) + Number(sale.share_count)
@@ -252,6 +284,10 @@ function buildSnapshotFromStore(store: MandiraStore): AdminSnapshot {
         ...animal,
         total_price: Number(animal.total_price),
         share_price: Number(animal.share_price),
+        share_tier_price:
+          animal.share_tier_price != null
+            ? Number(animal.share_tier_price)
+            : null,
         live_weight_kg:
           animal.live_weight_kg != null ? Number(animal.live_weight_kg) : null,
         estimated_meat_kg:
@@ -282,9 +318,11 @@ function buildSnapshotFromStore(store: MandiraStore): AdminSnapshot {
         new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
     )
     .map((sale) => {
-      const animal = animalMap.get(sale.animal_id);
+      const animal = sale.animal_id ? animalMap.get(sale.animal_id) ?? null : null;
       const customer = customerMap.get(sale.customer_id);
-      if (!animal || !customer) return null;
+      if (!customer) return null;
+      // Tam kurban satışında hayvan kaydı bulunamazsa satış gösterilmez
+      if (sale.sale_type === "tam" && !animal) return null;
       const salePayments = (paymentsBySale.get(sale.id) ?? []).sort(
         (a, b) =>
           new Date(b.paid_at).getTime() - new Date(a.paid_at).getTime()
@@ -293,14 +331,16 @@ function buildSnapshotFromStore(store: MandiraStore): AdminSnapshot {
       const paid = Number(sale.paid_amount);
       const effectiveDelivery = normalizeDeliveryType(
         sale.delivery_type,
-        animal.sale_mode
+        sale.sale_type === "hisse" ? "hisseli" : animal?.sale_mode ?? "hisseli"
       );
-      const computedSlaughterTime = calculateEstimatedSlaughterTime({
-        orderNo: animal.slaughter_order_no,
-        deliveryType: effectiveDelivery,
-        settings: store.settings,
-        customOverride: animal.estimated_slaughter_time,
-      });
+      const computedSlaughterTime = animal
+        ? calculateEstimatedSlaughterTime({
+            orderNo: animal.slaughter_order_no,
+            deliveryType: effectiveDelivery,
+            settings: store.settings,
+            customOverride: animal.estimated_slaughter_time,
+          })
+        : UNASSIGNED_ANIMAL_TEXT;
 
       return {
         ...sale,
@@ -318,7 +358,9 @@ function buildSnapshotFromStore(store: MandiraStore): AdminSnapshot {
     .filter((item): item is SaleWithDetails => item !== null);
 
   const activeSales = sales.filter((s) => s.sale_status !== "iptal");
-  const soldAnimalIds = new Set(activeSales.map((s) => s.animal_id));
+  const soldAnimalIds = new Set(
+    activeSales.map((s) => s.animal_id).filter((id): id is string => !!id)
+  );
 
   const summary: DashboardSummary = {
     total_animals: animals.length,
@@ -516,6 +558,7 @@ export async function createAnimal(input: CreateAnimalInput): Promise<Animal> {
   const now = new Date().toISOString();
   const created: Animal = {
     id: `ani-${randomUUID().slice(0, 8)}`,
+    share_tier_price: null,
     ear_tag_no: earTag,
     species: input.species,
     breed:
@@ -547,6 +590,8 @@ export async function createAnimal(input: CreateAnimalInput): Promise<Animal> {
 }
 
 export interface UpdateAnimalInput {
+  /** Hisseli hayvanın hisse tipi (ör. 42000) */
+  share_tier_price?: number | null;
   ear_tag_no?: string;
   species?: AnimalSpecies;
   breed?: string;
@@ -736,6 +781,10 @@ export async function updateAnimal(
     total_shares: nextTotalShares,
     total_price: nextTotalPrice,
     share_price: nextSharePrice,
+    share_tier_price:
+      patch.share_tier_price !== undefined
+        ? patch.share_tier_price
+        : current.share_tier_price,
     photo_url:
       patch.photo_url !== undefined ? patch.photo_url : current.photo_url,
     pen_no: patch.pen_no !== undefined ? patch.pen_no : current.pen_no,
@@ -835,6 +884,16 @@ export async function updateCustomer(
   if (tcDigits !== undefined && tcDigits.length > 0 && tcDigits.length !== 11) {
     throw new Error("TC Kimlik Numarası 11 haneli olmalıdır.");
   }
+  if (patch.full_name !== undefined && !patch.full_name.trim()) {
+    throw new Error("Müşteri adı soyadı zorunludur.");
+  }
+  let normalizedPhone: string | undefined;
+  if (patch.phone !== undefined) {
+    const digits = extractDigits(patch.phone);
+    if (digits.length < 10) throw new Error("Geçerli bir telefon numarası girin.");
+    normalizedPhone =
+      digits.length === 10 && digits.startsWith("5") ? `0${digits}` : digits;
+  }
 
   if (isSupabaseConfigured()) {
     const supabase = createSupabaseAdminClient();
@@ -842,7 +901,7 @@ export async function updateCustomer(
       const updateBody: Record<string, unknown> = {};
       if (patch.full_name !== undefined)
         updateBody.full_name = patch.full_name.trim();
-      if (patch.phone !== undefined) updateBody.phone = extractDigits(patch.phone);
+      if (normalizedPhone !== undefined) updateBody.phone = normalizedPhone;
       if (tcDigits !== undefined)
         updateBody.tc_no = tcDigits.length === 11 ? tcDigits : null;
       if (patch.address !== undefined)
@@ -870,8 +929,7 @@ export async function updateCustomer(
     ...current,
     full_name:
       patch.full_name !== undefined ? patch.full_name.trim() : current.full_name,
-    phone:
-      patch.phone !== undefined ? extractDigits(patch.phone) : current.phone,
+    phone: normalizedPhone ?? current.phone,
     tc_no:
       tcDigits !== undefined
         ? tcDigits.length === 11
@@ -890,8 +948,71 @@ export async function updateCustomer(
   return updated;
 }
 
+/**
+ * Müşteriyi kalıcı olarak siler. Müşteriye bağlı satış (iptal edilmiş olanlar dahil)
+ * varsa silmez; önce o satışların silinmesi gerekir.
+ */
+export async function deleteCustomer(id: string): Promise<void> {
+  const store = await readStore();
+  const customer = store.customers.find((c) => c.id === id);
+  if (!customer) throw new Error("Müşteri bulunamadı.");
+
+  const linkedSales = store.sales.filter((s) => s.customer_id === id);
+  if (linkedSales.length > 0) {
+    const codes = linkedSales.map((s) => s.sale_code).join(", ");
+    throw new Error(
+      `${customer.full_name} adına kayıtlı ${linkedSales.length} satış var (${codes}). Önce Satışlar sayfasından bu satışları silin veya başka müşteriye aktarın.`
+    );
+  }
+
+  if (isSupabaseConfigured()) {
+    const supabase = createSupabaseAdminClient();
+    if (supabase) {
+      const { error } = await supabase.from("customers").delete().eq("id", id);
+      if (error) throw new Error(error.message);
+      return;
+    }
+  }
+
+  const local = await readLocalStore();
+  local.customers = local.customers.filter((c) => c.id !== id);
+  await writeLocalStore(local);
+}
+
+/** Kurbanlığı siler. Bağlı satış varsa (iptal dahil) silinmez. */
+export async function deleteAnimal(id: string): Promise<void> {
+  const store = await readStore();
+  const animal = store.animals.find((a) => a.id === id);
+  if (!animal) throw new Error("Kurbanlık kaydı bulunamadı.");
+
+  const linkedSales = store.sales.filter((s) => s.animal_id === id);
+  if (linkedSales.length > 0) {
+    const codes = linkedSales.map((s) => s.sale_code).join(", ");
+    throw new Error(
+      `Küpe ${animal.ear_tag_no} kurbanlığına bağlı ${linkedSales.length} satış var (${codes}). Önce bu satışları silin, başka hayvana aktarın veya hisse atamasını kaldırın.`
+    );
+  }
+
+  if (isSupabaseConfigured()) {
+    const supabase = createSupabaseAdminClient();
+    if (supabase) {
+      const { error } = await supabase.from("animals").delete().eq("id", id);
+      if (error) throw new Error(error.message);
+      return;
+    }
+  }
+
+  const local = await readLocalStore();
+  local.animals = local.animals.filter((a) => a.id !== id);
+  await writeLocalStore(local);
+}
+
 export interface CreateSaleInput {
-  animal_id: string;
+  /** Varsayılan "tam". "hisse" satışında hayvan seçilmez, sonradan atanır. */
+  sale_type?: SaleType;
+  animal_id?: string | null;
+  /** Hisse satışında tek hisse bedeli (ayarlardaki hisse tiplerinden biri) */
+  share_unit_price?: number | null;
   customer_id?: string;
   new_customer?: CreateCustomerInput;
   share_count: number;
@@ -939,20 +1060,39 @@ export async function createSale(
   }
 
   const snapshot = await getAdminSnapshot();
-  const animal = snapshot.animals.find((a) => a.id === input.animal_id);
-  if (!animal) {
-    throw new Error("Seçilen kurbanlık bulunamadı.");
+  const saleType: SaleType = input.sale_type === "hisse" ? "hisse" : "tam";
+
+  let shareUnitPrice: number | null = null;
+  if (saleType === "hisse") {
+    shareUnitPrice = Math.round(Number(input.share_unit_price) || 0);
+    if (!snapshot.settings.share_tiers.some((t) => t.price === shareUnitPrice)) {
+      throw new Error("Lütfen geçerli bir hisse tipi seçin.");
+    }
+    if (shareCount > 7) {
+      throw new Error("Bir müşteri en fazla 7 hisse alabilir.");
+    }
   }
-  if (shareCount > animal.available_shares) {
-    throw new Error(
-      `Bu kurbanda yalnızca ${animal.available_shares} boş hisse kaldı.`
-    );
+
+  // Hisse satışında hayvan satış anında seçilmez; Hisse Atama ekranından sonradan atanır.
+  const animal =
+    saleType === "tam"
+      ? snapshot.animals.find((a) => a.id === input.animal_id)
+      : undefined;
+  if (saleType === "tam") {
+    if (!animal) {
+      throw new Error("Seçilen kurbanlık bulunamadı.");
+    }
+    if (shareCount > animal.available_shares) {
+      throw new Error(
+        `Bu kurbanda yalnızca ${animal.available_shares} boş hisse kaldı.`
+      );
+    }
   }
 
   // Hisseli kurbanlarda otomatik Kesim ve Söküm Dahil; tekilde seçime göre (varsayılan kesim_ve_sokum)
   const effectiveDeliveryType = normalizeDeliveryType(
-    input.delivery_type ?? animal.delivery_type,
-    animal.sale_mode
+    input.delivery_type ?? animal?.delivery_type,
+    animal?.sale_mode ?? "hisseli"
   );
 
   const saleCode = generateSaleCode(snapshot.sales.map((s) => s.sale_code));
@@ -960,7 +1100,7 @@ export async function createSale(
   const saleStatus: SaleStatus = remainingAmount === 0 ? "tamamlandi" : "aktif";
 
   // Tekil hayvanda teslim şekli değiştiyse hayvan kaydını ve kesim sırasını güncelle
-  if (animal.sale_mode === "tekil") {
+  if (animal && animal.sale_mode === "tekil") {
     await updateAnimal(animal.id, {
       delivery_type: effectiveDeliveryType,
       slaughter_order_no:
@@ -977,9 +1117,11 @@ export async function createSale(
         .from("sales")
         .insert({
           sale_code: saleCode,
-          animal_id: animal.id,
+          sale_type: saleType,
+          animal_id: animal?.id ?? null,
           customer_id: customerId,
           share_count: shareCount,
+          share_unit_price: shareUnitPrice,
           delivery_type: effectiveDeliveryType,
           agreed_price: agreedPrice,
           deposit_amount: depositAmount,
@@ -1019,9 +1161,11 @@ export async function createSale(
   const newSale: Sale = {
     id: newSaleId,
     sale_code: saleCode,
-    animal_id: animal.id,
+    sale_type: saleType,
+    animal_id: animal?.id ?? null,
     customer_id: customerId,
     share_count: shareCount,
+    share_unit_price: shareUnitPrice,
     delivery_type: effectiveDeliveryType,
     agreed_price: agreedPrice,
     deposit_amount: depositAmount,
@@ -1059,6 +1203,9 @@ export async function createSale(
 }
 
 export interface UpdateSaleInput {
+  customer_id?: string;
+  share_count?: number;
+  agreed_price?: number;
   delivery_type?: DeliveryType;
   sale_status?: SaleStatus;
   customer_signature?: string | null;
@@ -1070,11 +1217,83 @@ export async function updateSale(
   id: string,
   patch: UpdateSaleInput
 ): Promise<SaleWithDetails> {
+  const snapshot = await getAdminSnapshot();
+  const current = snapshot.sales.find((s) => s.id === id);
+  if (!current) throw new Error("Satış kaydı bulunamadı.");
+  const animal = snapshot.animals.find((a) => a.id === current.animal_id);
+
+  // Yalnızca izin verilen alanlar güncellenir
+  const changes: Partial<Sale> = {};
+
+  if (patch.customer_id !== undefined && patch.customer_id !== current.customer_id) {
+    if (!snapshot.customers.some((c) => c.id === patch.customer_id)) {
+      throw new Error("Seçilen müşteri bulunamadı.");
+    }
+    changes.customer_id = patch.customer_id;
+  }
+
+  if (patch.share_count !== undefined) {
+    const shares = Math.round(Number(patch.share_count));
+    if (!Number.isFinite(shares) || shares < 1) {
+      throw new Error("Hisse adedi en az 1 olmalıdır.");
+    }
+    if (animal && shares !== current.share_count) {
+      const ownShares = current.sale_status === "iptal" ? 0 : current.share_count;
+      const maxShares = animal.available_shares + ownShares;
+      if (shares > maxShares) {
+        throw new Error(`Bu kurbanda bu satışa en fazla ${maxShares} hisse atanabilir.`);
+      }
+    }
+    changes.share_count = shares;
+  }
+
+  let nextAgreed = current.agreed_price;
+  if (patch.agreed_price !== undefined) {
+    nextAgreed = Math.max(0, Number(patch.agreed_price) || 0);
+    if (nextAgreed < current.paid_amount) {
+      throw new Error(
+        `Anlaşılan tutar, şimdiye kadar ödenen ${current.paid_amount.toLocaleString("tr-TR")} ₺'den az olamaz.`
+      );
+    }
+    changes.agreed_price = nextAgreed;
+  }
+
+  if (patch.delivery_type !== undefined) {
+    changes.delivery_type = normalizeDeliveryType(
+      patch.delivery_type,
+      animal?.sale_mode ?? "hisseli"
+    );
+  }
+
+  if (patch.sale_status !== undefined) {
+    changes.sale_status = patch.sale_status;
+  } else if (current.sale_status !== "iptal" && patch.agreed_price !== undefined) {
+    changes.sale_status =
+      Math.max(0, nextAgreed - current.paid_amount) === 0 ? "tamamlandi" : "aktif";
+  }
+
+  if (patch.customer_signature !== undefined)
+    changes.customer_signature = patch.customer_signature;
+  if (patch.seller_signature !== undefined)
+    changes.seller_signature = patch.seller_signature;
+  if (patch.notes !== undefined) changes.notes = patch.notes?.trim() || null;
+
+  // Tekil kurbanda teslim şekli hayvan kaydına da işlenir (kesim sırası buna göre ayarlanır)
+  if (
+    animal?.sale_mode === "tekil" &&
+    changes.delivery_type !== undefined &&
+    changes.delivery_type !== animal.delivery_type
+  ) {
+    await updateAnimal(animal.id, { delivery_type: changes.delivery_type });
+  }
+
   if (isSupabaseConfigured()) {
     const supabase = createSupabaseAdminClient();
     if (supabase) {
-      const { error } = await supabase.from("sales").update(patch).eq("id", id);
-      if (error) throw new Error(error.message);
+      if (Object.keys(changes).length > 0) {
+        const { error } = await supabase.from("sales").update(changes).eq("id", id);
+        if (error) throw new Error(error.message);
+      }
       const refreshed = await getSaleById(id);
       if (!refreshed.sale) throw new Error("Satış bulunamadı.");
       return refreshed.sale;
@@ -1085,33 +1304,120 @@ export async function updateSale(
   const idx = store.sales.findIndex((s) => s.id === id);
   if (idx === -1) throw new Error("Satış kaydı bulunamadı.");
 
-  const current = store.sales[idx];
-  const animal = store.animals.find((a) => a.id === current.animal_id);
-  const nextDeliveryType =
-    patch.delivery_type !== undefined
-      ? normalizeDeliveryType(patch.delivery_type, animal?.sale_mode ?? "hisseli")
-      : current.delivery_type;
-
-  store.sales[idx] = {
-    ...current,
-    delivery_type: nextDeliveryType,
-    sale_status: patch.sale_status ?? current.sale_status,
-    customer_signature:
-      patch.customer_signature !== undefined
-        ? patch.customer_signature
-        : current.customer_signature,
-    seller_signature:
-      patch.seller_signature !== undefined
-        ? patch.seller_signature
-        : current.seller_signature,
-    notes: patch.notes !== undefined ? patch.notes : current.notes,
-    updated_at: new Date().toISOString(),
-  };
+  const base = store.sales[idx];
+  const merged: Sale = { ...base, ...changes, updated_at: new Date().toISOString() };
+  merged.remaining_amount = Math.max(0, merged.agreed_price - merged.paid_amount);
+  store.sales[idx] = merged;
 
   await writeLocalStore(store);
   const refreshed = buildSnapshotFromStore(store);
   const found = refreshed.sales.find((s) => s.id === id);
   if (!found) throw new Error("Satış kaydı bulunamadı.");
+  return found;
+}
+
+/** Satışı ve ona bağlı tüm tahsilat kayıtlarını kalıcı olarak siler. */
+export async function deleteSale(id: string): Promise<void> {
+  if (isSupabaseConfigured()) {
+    const supabase = createSupabaseAdminClient();
+    if (supabase) {
+      const { error: payErr } = await supabase
+        .from("payments")
+        .delete()
+        .eq("sale_id", id);
+      if (payErr) throw new Error(payErr.message);
+      const { data, error } = await supabase
+        .from("sales")
+        .delete()
+        .eq("id", id)
+        .select("id");
+      if (error) throw new Error(error.message);
+      if (!data || data.length === 0) throw new Error("Satış kaydı bulunamadı.");
+      return;
+    }
+  }
+
+  const store = await readLocalStore();
+  const before = store.sales.length;
+  store.sales = store.sales.filter((s) => s.id !== id);
+  if (store.sales.length === before) throw new Error("Satış kaydı bulunamadı.");
+  store.payments = store.payments.filter((p) => p.sale_id !== id);
+  await writeLocalStore(store);
+}
+
+/**
+ * Hisse satışını hisseli bir hayvana atar (animalId) veya atamayı kaldırır (null).
+ * Kurallar:
+ * - Yalnızca iptal edilmemiş hisse satışları atanabilir.
+ * - Hayvan hisseli olmalı ve müşterinin tüm hisseleri aynı hayvana sığmalı.
+ * - Hayvanın hisse tipi satışınkiyle aynı olmalı; hayvanın hisse tipi boşsa
+ *   ilk atamada satışın hisse tipi hayvana yazılır.
+ */
+export async function assignShareSale(
+  saleId: string,
+  animalId: string | null
+): Promise<SaleWithDetails> {
+  const snapshot = await getAdminSnapshot();
+  const sale = snapshot.sales.find((s) => s.id === saleId);
+  if (!sale) throw new Error("Satış kaydı bulunamadı.");
+  if (sale.sale_type !== "hisse") {
+    throw new Error("Yalnızca hisse satışları bu ekrandan atanabilir.");
+  }
+  if (sale.sale_status === "iptal") {
+    throw new Error("İptal edilmiş satış atanamaz.");
+  }
+
+  if (animalId) {
+    if (sale.animal_id === animalId) return sale;
+    const animal = snapshot.animals.find((a) => a.id === animalId);
+    if (!animal) throw new Error("Seçilen kurbanlık bulunamadı.");
+    if (animal.sale_mode !== "hisseli") {
+      throw new Error("Hisse yalnızca hisseli kurbanlığa atanabilir.");
+    }
+    if (
+      animal.share_tier_price != null &&
+      sale.share_unit_price != null &&
+      animal.share_tier_price !== sale.share_unit_price
+    ) {
+      throw new Error("Bu kurbanlık farklı bir hisse tipine ait.");
+    }
+    if (sale.share_count > animal.available_shares) {
+      throw new Error(
+        `Bu kurbanda ${animal.available_shares} boş hisse var; müşterinin ${sale.share_count} hissesi aynı hayvana sığmıyor.`
+      );
+    }
+    if (animal.share_tier_price == null && sale.share_unit_price != null) {
+      await updateAnimal(animal.id, { share_tier_price: sale.share_unit_price });
+    }
+  }
+
+  if (isSupabaseConfigured()) {
+    const supabase = createSupabaseAdminClient();
+    if (supabase) {
+      const { error } = await supabase
+        .from("sales")
+        .update({ animal_id: animalId, delivery_type: "kesim_ve_sokum" })
+        .eq("id", saleId);
+      if (error) throw new Error(error.message);
+      const full = await getSaleById(saleId);
+      if (!full.sale) throw new Error("Satış kaydı okunamadı.");
+      return full.sale;
+    }
+  }
+
+  const store = await readLocalStore();
+  const idx = store.sales.findIndex((s) => s.id === saleId);
+  if (idx === -1) throw new Error("Satış kaydı bulunamadı.");
+  store.sales[idx] = {
+    ...store.sales[idx],
+    animal_id: animalId,
+    delivery_type: "kesim_ve_sokum",
+    updated_at: new Date().toISOString(),
+  };
+  await writeLocalStore(store);
+  const refreshed = buildSnapshotFromStore(store);
+  const found = refreshed.sales.find((s) => s.id === saleId);
+  if (!found) throw new Error("Satış kaydı okunamadı.");
   return found;
 }
 
@@ -1312,16 +1618,17 @@ export async function inquireCustomerStatus(
     paid_amount: sale.paid_amount,
     remaining_amount: sale.remaining_amount,
     sale_status: sale.sale_status,
-    ear_tag_no: sale.animal.ear_tag_no,
-    species: sale.animal.species,
-    breed: sale.animal.breed,
-    live_weight_kg: sale.animal.live_weight_kg,
-    estimated_meat_kg: sale.animal.estimated_meat_kg,
-    sale_mode: sale.animal.sale_mode,
-    total_shares: sale.animal.total_shares,
-    photo_url: sale.animal.photo_url,
-    slaughter_day: sale.animal.slaughter_day,
-    slaughter_order_no: sale.animal.slaughter_order_no,
+    sale_type: sale.sale_type,
+    share_label: getSaleShareLabel(sale),
+    animal_assigned: sale.animal !== null,
+    ear_tag_no: sale.animal?.ear_tag_no ?? null,
+    species: sale.animal?.species ?? null,
+    breed: sale.animal?.breed ?? null,
+    live_weight_kg: sale.animal?.live_weight_kg ?? null,
+    estimated_meat_kg: sale.animal?.estimated_meat_kg ?? null,
+    photo_url: sale.animal?.photo_url ?? null,
+    slaughter_day: sale.animal?.slaughter_day ?? null,
+    slaughter_order_no: sale.animal?.slaughter_order_no ?? null,
     computed_slaughter_time: sale.computed_slaughter_time,
   }));
 

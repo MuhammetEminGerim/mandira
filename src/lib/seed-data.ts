@@ -17,6 +17,10 @@ export function createInitialSeedStore(): MandiraStore {
         "TR12 0001 0012 3456 7890 1234 56 (Ziraat Bankası - Bereket Besi)",
       receipt_footer_note:
         "Bu belge kurban satış, hisse ve kesim sırası teyidi için dijital olarak düzenlenmiştir. Tahmini kesim saati kesim sırasına göre hesaplanmıştır; vekâlet işlemi kurban günü çiftliğimizde alınacaktır.",
+      share_tiers: [
+        { price: 42000, target_meat_kg: 40 },
+        { price: 36000, target_meat_kg: 35 },
+      ],
     },
     animals: [
       {
@@ -33,6 +37,7 @@ export function createInitialSeedStore(): MandiraStore {
         total_shares: 7,
         total_price: 196000,
         share_price: 28000,
+        share_tier_price: null,
         photo_url: "/animals/simental-tosun.jpg",
         pen_no: "Padok A-1",
         slaughter_day: 1,
@@ -57,6 +62,7 @@ export function createInitialSeedStore(): MandiraStore {
         total_shares: 7,
         total_price: 182000,
         share_price: 26000,
+        share_tier_price: null,
         photo_url: "/animals/angus-dana.jpg",
         pen_no: "Padok A-2",
         slaughter_day: 1,
@@ -81,6 +87,7 @@ export function createInitialSeedStore(): MandiraStore {
         total_shares: 1,
         total_price: 145000,
         share_price: 145000,
+        share_tier_price: null,
         photo_url: "/animals/simental-tosun.jpg",
         pen_no: "Padok B-1",
         slaughter_day: 1,
@@ -105,6 +112,7 @@ export function createInitialSeedStore(): MandiraStore {
         total_shares: 1,
         total_price: 16500,
         share_price: 16500,
+        share_tier_price: null,
         photo_url: "/animals/kivircik-koc.jpg",
         pen_no: "Küçükbaş C-4",
         slaughter_day: 1,
@@ -158,6 +166,8 @@ export function createInitialSeedStore(): MandiraStore {
       {
         id: "sal-101",
         sale_code: "KRB-2026-101",
+        sale_type: "tam",
+        share_unit_price: null,
         animal_id: "ani-101",
         customer_id: "cus-101",
         share_count: 2,
@@ -177,6 +187,8 @@ export function createInitialSeedStore(): MandiraStore {
       {
         id: "sal-102",
         sale_code: "KRB-2026-102",
+        sale_type: "tam",
+        share_unit_price: null,
         animal_id: "ani-101",
         customer_id: "cus-102",
         share_count: 1,
@@ -196,6 +208,8 @@ export function createInitialSeedStore(): MandiraStore {
       {
         id: "sal-103",
         sale_code: "KRB-2026-103",
+        sale_type: "tam",
+        share_unit_price: null,
         animal_id: "ani-205",
         customer_id: "cus-103",
         share_count: 1,
@@ -215,6 +229,8 @@ export function createInitialSeedStore(): MandiraStore {
       {
         id: "sal-104",
         sale_code: "KRB-2026-104",
+        sale_type: "tam",
+        share_unit_price: null,
         animal_id: "ani-102",
         customer_id: "cus-104",
         share_count: 2,

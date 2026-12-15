@@ -9,6 +9,7 @@ import {
   Edit3,
   Plus,
   Search,
+  Trash2,
   Upload,
   UserPlus,
   X,
@@ -166,6 +167,32 @@ function KurbanliklarContent() {
     });
     setFormError(null);
     setModalOpen(true);
+  }
+
+  async function handleDeleteAnimal(animal: AnimalWithOccupancy) {
+    const linked = (snapshot?.sales ?? []).filter(
+      (s) => s.animal_id === animal.id
+    );
+    if (linked.length > 0) {
+      window.alert(
+        `Küpe ${animal.ear_tag_no} kurbanlığına bağlı ${linked.length} satış var (${linked
+          .map((s) => s.sale_code)
+          .join(", ")}).\n\nKurbanlığı silmeden önce bu satışları silin, "Düzenle" ile başka hayvana aktarın veya Hisse Atama ekranından çıkarın.`
+      );
+      return;
+    }
+    const ok = window.confirm(
+      `Küpe ${animal.ear_tag_no} kurbanlık kaydı KALICI olarak silinecek. Bu işlem geri alınamaz.\n\nSilmek istediğinize emin misiniz?`
+    );
+    if (!ok) return;
+    const res = await fetch(`/api/animals/${animal.id}`, { method: "DELETE" });
+    const data = (await res.json()) as { error?: string };
+    if (!res.ok) {
+      window.alert(data.error || "Kurbanlık silinemedi.");
+      return;
+    }
+    if (form.id === animal.id) setModalOpen(false);
+    await refresh();
   }
 
   function handleTotalPriceChange(val: string) {
@@ -475,6 +502,16 @@ function KurbanliklarContent() {
                     >
                       <Edit3 className="h-4 w-4" />
                       Düzenle
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteAnimal(animal)}
+                      title="Kurbanlığı sil"
+                      aria-label={`Küpe ${animal.ear_tag_no} kurbanlığını sil`}
+                      className="inline-flex items-center justify-center rounded-xl border border-[#DCE3DF] bg-white px-2.5 py-2 text-red-700 transition-colors duration-150 hover:border-red-200 hover:bg-red-50"
+                    >
+                      <Trash2 className="h-4 w-4" />
                     </button>
                   </div>
                 </div>
