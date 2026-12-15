@@ -1,9 +1,13 @@
 import { NextResponse } from "next/server";
+import { requireAdminApi } from "@/lib/auth";
 import { getAdminSnapshot, updateSettings } from "@/lib/data-service";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
+  const auth = await requireAdminApi();
+  if (auth.errorResponse) return auth.errorResponse;
+
   try {
     const snapshot = await getAdminSnapshot();
     return NextResponse.json({
@@ -17,6 +21,9 @@ export async function GET() {
 }
 
 export async function PATCH(request: Request) {
+  const auth = await requireAdminApi();
+  if (auth.errorResponse) return auth.errorResponse;
+
   try {
     const body = await request.json();
     const settings = await updateSettings(body);

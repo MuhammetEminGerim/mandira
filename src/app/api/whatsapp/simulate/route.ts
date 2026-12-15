@@ -1,9 +1,13 @@
 import { NextResponse } from "next/server";
+import { requireAdminApi } from "@/lib/auth";
 import { processWhatsAppInquiry } from "@/lib/whatsapp-bot";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
+  const auth = await requireAdminApi();
+  if (auth.errorResponse) return auth.errorResponse;
+
   try {
     const body = (await request.json()) as {
       phone?: string;

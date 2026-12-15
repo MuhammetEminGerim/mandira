@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { requireAdminApi } from "@/lib/auth";
 import { updateAnimal } from "@/lib/data-service";
 
 export const dynamic = "force-dynamic";
@@ -7,6 +8,9 @@ export async function PATCH(
   request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
+  const auth = await requireAdminApi();
+  if (auth.errorResponse) return auth.errorResponse;
+
   try {
     const { id } = await context.params;
     const body = await request.json();

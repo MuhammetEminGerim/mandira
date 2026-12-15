@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
+import { NextResponse } from "next/server";
 import { PANEL_SESSION_COOKIE, verifyPanelSession } from "@/lib/auth-token";
 import { findPanelActor } from "@/lib/panel-actors";
 import type { PanelSessionUser } from "@/types/mandira";
@@ -39,4 +40,21 @@ export async function getPanelSessionUser(): Promise<PanelSessionUser | null> {
   const cookieStore = await cookies();
   const token = cookieStore.get(PANEL_SESSION_COOKIE)?.value;
   return verifyPanelSession(token);
+}
+
+export async function requireAdminApi(): Promise<
+  | { session: PanelSessionUser; errorResponse: null }
+  | { session: null; errorResponse: NextResponse }
+> {
+  const session = await getPanelSessionUser();
+  if (!session) {
+    return {
+      session: null,
+      errorResponse: NextResponse.json(
+        { error: "Yetkisiz erişim. Lütfen yönetim paneline giriş yapın." },
+        { status: 401 }
+      ),
+    };
+  }
+  return { session, errorResponse: null };
 }

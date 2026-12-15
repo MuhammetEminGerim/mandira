@@ -1,10 +1,13 @@
 import { NextResponse } from "next/server";
-import { getPanelSessionUser } from "@/lib/auth";
+import { requireAdminApi } from "@/lib/auth";
 import { createSale, getAdminSnapshot } from "@/lib/data-service";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
+  const auth = await requireAdminApi();
+  if (auth.errorResponse) return auth.errorResponse;
+
   try {
     const snapshot = await getAdminSnapshot();
     return NextResponse.json({ sales: snapshot.sales });
@@ -15,12 +18,14 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const auth = await requireAdminApi();
+  if (auth.errorResponse) return auth.errorResponse;
+
   try {
     const body = await request.json();
-    const user = await getPanelSessionUser();
     const created = await createSale({
       ...body,
-      created_by_name: user?.display_name ?? body.created_by_name,
+      created_by_name: auth.session.display_name,
     });
     return NextResponse.json({ sale: created }, { status: 201 });
   } catch (err) {
