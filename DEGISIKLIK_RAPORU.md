@@ -136,7 +136,43 @@ Bu çalışmada hisse satışlarının kurbanlıklara atanması süreci görün�
   - Deneme kopyası test öncesi kullanıcı durumuna geri yüklendi.
 - Canlı Supabase verisine bu aşamada yazma yapılmadı; mevcut tekrarların canlıda birleştirilmesi kullanıcı onayına bağlı.
 
-## 6. Önceki Aşama Doğrulaması
+## 6. Müşteri Kaydı ve Hisse/Normal Müşteri Ayrımı
+
+### Yeni davranış
+- Müşteri kaydı yalnızca satış yapıldığı anda oluşur; kurban almayan biri önceden müşteri kaydına eklenmez. Müşteriler ekranındaki bağımsız "Yeni Müşteri Ekle" formu kaldırıldı; üst butonlar “Hisse Satışı Yap” ve “Tam Kurban Satışı Yap” satış akışına yönlendirir.
+- Müşteriler ekranında sekmeler: **Tümü**, **Hisse Müşterileri**, **Normal Müşteriler**. Karma (hem hisse hem tam kurban satışı olan eski/istisnai kayıt) veya iptal dışı satışı olmayan kayıt varsa **Karma** ve **Satışsız Kayıtlar** sekmeleri de görünür.
+- Müşteri türü satış kayıtlarından otomatik hesaplanır ve listede rozetle gösterilir. Hisse sekmesinde “X hisse müşterisi · Y bekleyen kayıt · Z hisse · W atanmış kayıt” özeti bulunur.
+- Hisse ve tam kurban müşterileri satışta birbirine karıştırılmaz:
+  - Satışlar ekranında “Kayıtlı Müşteri” listesi seçilen satış türüne uygun müşterileri gösterir; uygun değilse farklı adla yeni müşteri oluşturma uyarısı çıkar.
+  - API tarafında hisse müşterisine tam kurban veya tam kurban müşterisine hisse satışı açık hata mesajıyla reddedilir.
+- Yeni müşteri kaydı satış kaydedilirken (`new_customer`) otomatik oluşur; hisse satışlarında aynı tipteki kayda ekleme, 7 hisse sınırı ve ayrı tip için ayrı kayıt kuralları korunur.
+- Müşteri düzenleme modalı korunur; yalnızca mevcut müşteri bilgileri güncellenir.
+
+### Değişen/eklenen dosyalar
+- `src/lib/customer-segments.ts`: yeni müşteri türü yardımcıları (`getCustomerKind`, `isCustomerEligibleForSaleType`, etiketler).
+- `src/app/panel/musteriler/page.tsx`: sekmeler, tür rozetleri, hisse özeti, satış yönlendirmeli butonlar, bağımsız ekleme formunun kaldırılması.
+- `src/app/api/customers/route.ts`: `POST` bağımsız müşteri oluşturmayı 400 ve açıklamayla reddeder; `GET` korunur.
+- `src/lib/data-service.ts`: `createSale` müşteri varlığını ve tür uygunluğunu doğrular; satış dışı müşteri oluşturma yolu kapatıldı.
+- `src/app/panel/satislar/page.tsx`: satış türüne göre filtrelenmiş mevcut müşteri listesi, tür etiketleri, yeni müşteri kaydının satışla oluştuğu bilgisi.
+- `src/app/panel/hisse-atama/page.tsx`: boş durum bağlantısı “Hisse Satışı Yap” olarak güncellendi.
+
+### Doğrulama
+- `npx eslint .` hatasız.
+- `npm run build` başarılı.
+- Deneme kopyasında (`http://localhost:3100`, yerel JSON, canlı Supabase’e bağlı değil) API testleri:
+  - Bağımsız `POST /api/customers` 400 ile reddedildi.
+  - Mevcut 5 müşteri hisse müşterisi olarak sınıflandı.
+  - Satış içindeki `new_customer` ile hisse ve tam kurban müşterisi otomatik oluştu.
+  - Hisse müşterisine tam kurban ve tam kurban müşterisine hisse satışı reddedildi.
+  - Aynı hisse tipindeki ikinci satış aynı koda eklendi; farklı hisse tipi ayrı kayıt açtı.
+  - Panel sayfaları 200 döndü; deneme kopyası test öncesi 13 satış / 5 müşteri / 2 tahsilat haline geri yüklendi.
+- Tarayıcı doğrulaması:
+  - Müşteriler ekranında sekmeler, rozetler ve hisse özeti göründü; konsol hatası yok.
+  - Hisse sekmesi özeti: 5 hisse müşterisi · 8 bekleyen kayıt (11 hisse) · 5 atanmış kayıt.
+  - Tam kurban satış modalında uygun kayıtlı müşteri yok uyarısı; hisse modalında kayıtlı müşteri listesinde yalnızca 5 hisse müşterisi göründü.
+- Canlı Supabase verisine bu aşamada da yazma yapılmadı.
+
+## 7. Önceki Aşama Doğrulaması
 
 Çalıştırılan komutlar:
 
@@ -163,7 +199,7 @@ Deneme kopyası (`http://localhost:3100`, yerel JSON modu, canlı Supabase’e b
 
 Canlı Supabase veritabanına bu süreçte yazma yapılmadı.
 
-## 7. Bilinen Sınırlar / Sonraki Adımlar
+## 8. Bilinen Sınırlar / Sonraki Adımlar
 
 - Kurbanlık ekleme/düzenleme formunda hisse tipi (42.000 / 36.000) seçimi henüz yok (2. aşama devamı).
 - Mevcut tipsiz hayvanlar için toplu geri doldurma/öneri akışı henüz yok.
@@ -172,13 +208,13 @@ Canlı Supabase veritabanına bu süreçte yazma yapılmadı.
 - Mevcut tekrarlayan canlı kayıtların birleştirilmesi kullanıcı onayı bekliyor.
 - Görsel/metin cilası ve tutarlı sayaç düzenlemeleri 3. aşamada ele alınabilir.
 
-## 8. Geri Alma
+## 9. Geri Alma
 
-Bu değişiklikler tek commit halindedir. GitHub üzerinden veya yerelde geri almak için:
+Bu değişiklikler commit edildiğinde GitHub üzerinden veya yerelde geri almak için:
 
 ```bash
 git revert <yeni-commit-hash>
 git push
 ```
 
-Önceki çalışan sürüm: `8df1682`.
+Bir önceki çalışan sürüm: `03e6c70` (`fix: consolidate duplicate share sales and clarify tier pricing`).

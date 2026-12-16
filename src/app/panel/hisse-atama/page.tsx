@@ -392,7 +392,7 @@ function HisseAtamaContent() {
                     className="inline-flex items-center gap-1.5 rounded-xl border border-[#14532D] bg-white px-3.5 py-2 text-sm font-semibold text-[#14532D] hover:bg-[#ECFDF3]"
                   >
                     <PieChart className="h-4 w-4" />
-                    Hisse Müşterisi Ekle
+                    Hisse Satışı Yap
                   </Link>
                 </div>
               </div>

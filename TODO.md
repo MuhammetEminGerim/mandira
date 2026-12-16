@@ -32,7 +32,18 @@
 - [ ] Hisse tipi uyuşmazlığını atamada kesin engelle
 - [ ] Mevcut tipsiz hayvanlar için güvenli geri doldurma/öneri
 
-## 3. Aşama — Görsel ve Metin Düzenlemeleri (sonra)
+## 3. Aşama — Müşteri Kaydı ve Hisse/Normal Müşteri Ayrımı (tamamlandı)
+
+- [x] Müşteri kaydı yalnızca satış yapıldığı anda oluşur; bağımsız "Yeni Müşteri Ekle" formu kaldırıldı
+- [x] `POST /api/customers` bağımsız müşteri oluşturmayı reddeder; yeni müşteri satış içindeki `new_customer` ile açılır
+- [x] Müşteriler ekranına Tümü / Hisse Müşterileri / Normal Müşteriler sekmeleri eklendi (Karma ve Satışsız Kayıtlar varsa ayrıca görünür)
+- [x] Müşteri türü satış kayıtlarından otomatik hesaplanır; rozetler ve hisse özeti (bekleyen/atanmış) gösterilir
+- [x] Hisse ve tam kurban müşterilerinin satışta karışması hem API hem müşteri seçimi tarafında engellendi
+- [x] Müşteriler ekranındaki üst butonlar "Hisse Satışı Yap" ve "Tam Kurban Satışı Yap" satış akışına yönlendirir
+- [x] Deneme kopyasında API ve arayüz doğrulaması yapıldı
+- [x] `npx eslint .` ve `npm run build` başarılı
+
+## 4. Aşama — Görsel ve Metin Düzenlemeleri (sonra)
 
 - [ ] Hisse sayaçlarını her yerde tutarlı göster
 - [ ] Hisse Atama kartlarını sadeleştir

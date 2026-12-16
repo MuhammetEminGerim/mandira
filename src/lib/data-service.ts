@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { getCustomerKind } from "@/lib/customer-segments";
 import {
   extractDigits,
   getSaleShareLabel,
@@ -1069,7 +1070,26 @@ export async function createSale(
   }
 
   const snapshot = await getAdminSnapshot();
+  if (!snapshot.customers.some((c) => c.id === customerId)) {
+    throw new Error("Seçilen müşteri bulunamadı.");
+  }
   const saleType: SaleType = input.sale_type === "hisse" ? "hisse" : "tam";
+
+  // Müşteri kaydı satışla oluşur; aynı kişi hisse ve tam kurban müşterisi
+  // olarak karıştırılmaz. Farklı türde satış için ayrı isimle yeni müşteri açılır.
+  const customerKind = getCustomerKind(
+    snapshot.sales.filter((s) => s.customer_id === customerId)
+  );
+  if (saleType === "tam" && customerKind === "hisse") {
+    throw new Error(
+      "Bu müşteri hisse müşterisi olarak kayıtlı. Tam kurban satışı için farklı isim/adla yeni müşteri oluşturun."
+    );
+  }
+  if (saleType === "hisse" && customerKind === "tam") {
+    throw new Error(
+      "Bu müşteri tam kurban müşterisi olarak kayıtlı. Hisse satışı için farklı isim/adla yeni müşteri oluşturun."
+    );
+  }
 
   let shareUnitPrice: number | null = null;
   if (saleType === "hisse") {

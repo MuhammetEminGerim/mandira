@@ -22,6 +22,11 @@ import {
   Wallet,
   X,
 } from "lucide-react";
+import {
+  getCustomerKind,
+  isCustomerEligibleForSaleType,
+  type CustomerKind,
+} from "@/lib/customer-segments";
 import { usePanel } from "@/components/panel-context";
 import { SignaturePad } from "@/components/signature-pad";
 import {
@@ -265,6 +270,40 @@ function SatislarContent() {
     return selectedAnimal?.share_price ?? 0;
   }, [agreedPrice, saleType, hisseDefaultTotal, selectedAnimal]);
 
+  const customerKindById = useMemo(() => {
+    const map = new Map<string, CustomerKind>();
+    for (const customer of snapshot?.customers ?? []) {
+      map.set(
+        customer.id,
+        getCustomerKind(
+          (snapshot?.sales ?? []).filter((s) => s.customer_id === customer.id)
+        )
+      );
+    }
+    return map;
+  }, [snapshot?.customers, snapshot?.sales]);
+
+  const eligibleExistingCustomers = useMemo(
+    () =>
+      (snapshot?.customers ?? []).filter((customer) =>
+        isCustomerEligibleForSaleType(
+          customerKindById.get(customer.id) ?? "yok",
+          saleType
+        )
+      ),
+    [customerKindById, saleType, snapshot?.customers]
+  );
+
+  const effectiveSelectedCustomerId = useMemo(() => {
+    if (
+      selectedCustomerId &&
+      eligibleExistingCustomers.some((c) => c.id === selectedCustomerId)
+    ) {
+      return selectedCustomerId;
+    }
+    return eligibleExistingCustomers[0]?.id ?? "";
+  }, [eligibleExistingCustomers, selectedCustomerId]);
+
   const filteredSales = useMemo(() => {
     const list = snapshot?.sales ?? [];
     const q = search.trim().toLowerCase();
@@ -414,8 +453,7 @@ function SatislarContent() {
           address: address || null,
         };
       } else {
-        payload.customer_id =
-          selectedCustomerId || snapshot?.customers[0]?.id || "";
+        payload.customer_id = effectiveSelectedCustomerId;
       }
 
       const res = await fetch("/api/sales", {
@@ -1023,6 +1061,15 @@ function SatislarContent() {
                           setSaleType(opt.id);
                           setAgreedPrice("");
                           setSaleError(null);
+                          if (
+                            selectedCustomerId &&
+                            !isCustomerEligibleForSaleType(
+                              customerKindById.get(selectedCustomerId) ?? "yok",
+                              opt.id
+                            )
+                          ) {
+                            setSelectedCustomerId("");
+                          }
                         }}
                         className={`rounded-xl border p-3.5 text-left transition-colors duration-150 ${
                           checked
@@ -1074,21 +1121,48 @@ function SatislarContent() {
                   </div>
 
                   {customerMode === "existing" ? (
-                    <select
-                      required
-                      value={
-                        selectedCustomerId || snapshot?.customers[0]?.id || ""
-                      }
-                      onChange={(e) => setSelectedCustomerId(e.target.value)}
-                      className="w-full rounded-xl border border-[#C6D2CB] bg-white px-3 py-2.5 text-sm focus:border-[#14532D] focus:outline-none"
-                    >
-                      {(snapshot?.customers ?? []).map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.full_name} · {formatPhoneTR(c.phone)}
-                          {c.tc_no ? ` · TC ${c.tc_no}` : ""}
-                        </option>
-                      ))}
-                    </select>
+                    eligibleExistingCustomers.length > 0 ? (
+                      <div className="space-y-2">
+                        <select
+                          required
+                          value={effectiveSelectedCustomerId}
+                          onChange={(e) =>
+                            setSelectedCustomerId(e.target.value)
+                          }
+                          className="w-full rounded-xl border border-[#C6D2CB] bg-white px-3 py-2.5 text-sm focus:border-[#14532D] focus:outline-none"
+                        >
+                          {eligibleExistingCustomers.map((c) => {
+                            const kind = customerKindById.get(c.id) ?? "yok";
+                            const typeTag =
+                              kind === "hisse"
+                                ? " · Hisse Müşterisi"
+                                : kind === "tam"
+                                  ? " · Tam Kurban Müşterisi"
+                                  : kind === "karma"
+                                    ? " · Karma"
+                                    : "";
+                            return (
+                              <option key={c.id} value={c.id}>
+                                {c.full_name} · {formatPhoneTR(c.phone)}
+                                {c.tc_no ? ` · TC ${c.tc_no}` : ""}
+                                {typeTag}
+                              </option>
+                            );
+                          })}
+                        </select>
+                        <p className="text-xs leading-relaxed text-[#4E5D55]">
+                          Listede bu satış türüne uygun müşteriler görünür;
+                          hisse ve tam kurban müşterileri birbirine
+                          karıştırılmaz.
+                        </p>
+                      </div>
+                    ) : (
+                      <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs font-medium text-amber-900">
+                        Bu satış türü için uygun kayıtlı müşteri yok. Aynı kişi
+                        farklı türde kayıtlıysa karıştırmamak için farklı adla
+                        &quot;Hızlı Yeni Müşteri&quot; oluşturun.
+                      </p>
+                    )
                   ) : (
                     <div className="grid gap-3 sm:grid-cols-2">
                       <input
@@ -1119,6 +1193,10 @@ function SatislarContent() {
                         placeholder="TC Kimlik No (11 hane)"
                         className="rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm tabular-nums focus:border-[#14532D] focus:outline-none sm:col-span-2"
                       />
+                      <p className="text-xs leading-relaxed text-[#4E5D55] sm:col-span-2">
+                        Müşteri kaydı yalnızca bu satış kaydedildiğinde
+                        otomatik oluşturulur; ayrı müşteri ekleme ekranı yoktur.
+                      </p>
                     </div>
                   )}
                 </div>
