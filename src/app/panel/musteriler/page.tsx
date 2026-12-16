@@ -72,11 +72,15 @@ export default function MusterilerPage() {
           (acc, s) => acc + s.remaining_amount,
           0
         );
+        const pendingShareSales = customerSales.filter(
+          (s) => s.sale_type === "hisse" && !s.animal_id
+        );
         return {
           customer,
           sales: customerSales,
           totalAgreed,
           totalRemaining,
+          pendingShareSales,
         };
       });
   }, [snapshot?.customers, snapshot?.sales, search]);
@@ -210,7 +214,9 @@ export default function MusterilerPage() {
                 <tr>
                   <th className="px-5 py-3 font-semibold">Müşteri</th>
                   <th className="px-4 py-3 font-semibold">Telefon / TC</th>
-                  <th className="px-4 py-3 font-semibold">Atanan Kurbanlar</th>
+                  <th className="px-4 py-3 font-semibold">
+                    Kurban / Hisse Kayıtları
+                  </th>
                   <th className="px-4 py-3 font-semibold text-right">
                     Kalan Bakiye
                   </th>
@@ -218,7 +224,13 @@ export default function MusterilerPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#EDF2EF]">
-                {customerRows.map(({ customer, sales, totalRemaining }) => (
+                {customerRows.map(
+                  ({
+                    customer,
+                    sales,
+                    totalRemaining,
+                    pendingShareSales,
+                  }) => (
                   <tr key={customer.id} className="hover:bg-[#F6F8F7]/60">
                     <td className="px-5 py-3.5">
                       <div className="font-bold text-[#111915]">
@@ -245,29 +257,42 @@ export default function MusterilerPage() {
                     <td className="px-4 py-3.5">
                       {sales.length === 0 ? (
                         <span className="text-xs text-[#4E5D55]">
-                          Henüz kurban atanmadı
+                          Henüz kurban veya hisse kaydı yok
                         </span>
                       ) : (
-                        <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           {sales.map((s) => (
                             <div
                               key={s.id}
-                              className="text-xs font-medium text-[#111915] tabular-nums"
+                              className="flex flex-wrap items-center gap-1.5 text-xs tabular-nums"
                             >
                               <Link
                                 href={`/belge/${s.id}`}
-                                className="text-[#14532D] hover:underline"
+                                className="font-semibold text-[#14532D] hover:underline"
                               >
                                 {s.sale_code}
-                              </Link>{" "}
-                              ·{" "}
-                              {s.animal
-                                ? `${s.animal.ear_tag_no} (${
-                                    s.animal.sale_mode === "tekil"
-                                      ? "Tam"
-                                      : `${s.share_count} Hisse`
-                                  })`
-                                : `${getSaleShareLabel(s)} · Atama bekliyor`}
+                              </Link>
+                              {s.animal ? (
+                                <span className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-900">
+                                  Küpe {s.animal.ear_tag_no} ·{" "}
+                                  {s.sale_type === "hisse"
+                                    ? `${s.share_count} Hisse`
+                                    : "Tam Kurban"}
+                                </span>
+                              ) : s.sale_type === "hisse" ? (
+                                <Link
+                                  href={`/panel/hisse-atama?saleId=${encodeURIComponent(
+                                    s.id
+                                  )}`}
+                                  className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 font-semibold text-amber-900 transition-colors duration-150 hover:bg-amber-100"
+                                >
+                                  {getSaleShareLabel(s)} · Atama bekliyor
+                                </Link>
+                              ) : (
+                                <span className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 font-semibold text-amber-800">
+                                  {getSaleShareLabel(s)} · Atama bekliyor
+                                </span>
+                              )}
                             </div>
                           ))}
                         </div>
@@ -283,13 +308,24 @@ export default function MusterilerPage() {
                       {formatCurrency(totalRemaining)}
                     </td>
                     <td className="px-5 py-3.5 text-right">
-                      <div className="inline-flex items-center gap-2">
+                      <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                        {pendingShareSales.length > 0 ? (
+                          <Link
+                            href={`/panel/hisse-atama?saleId=${encodeURIComponent(
+                              pendingShareSales[0].id
+                            )}`}
+                            className="inline-flex items-center gap-1 rounded-lg bg-amber-600 px-2.5 py-1.5 text-xs font-semibold text-white transition-colors duration-150 hover:bg-amber-700"
+                          >
+                            <PieChart className="h-3.5 w-3.5" />
+                            Hisse Ata
+                          </Link>
+                        ) : null}
                         <Link
                           href={`/panel/satislar?yeni=1&customerId=${customer.id}`}
                           className="inline-flex items-center gap-1 rounded-lg bg-[#EDF2EF] px-2.5 py-1.5 text-xs font-semibold text-[#14532D] transition-colors duration-150 hover:bg-[#DCE7E0]"
                         >
                           <UserPlus className="h-3.5 w-3.5" />
-                          Kurban Ata
+                          Yeni Satış
                         </Link>
                         <button
                           type="button"

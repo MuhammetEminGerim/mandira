@@ -1349,7 +1349,7 @@ export async function deleteSale(id: string): Promise<void> {
  * Hisse satışını hisseli bir hayvana atar (animalId) veya atamayı kaldırır (null).
  * Kurallar:
  * - Yalnızca iptal edilmemiş hisse satışları atanabilir.
- * - Hayvan hisseli olmalı ve müşterinin tüm hisseleri aynı hayvana sığmalı.
+ * - Her satış kaydındaki hisseler aynı hayvana sığmalı.
  * - Hayvanın hisse tipi satışınkiyle aynı olmalı; hayvanın hisse tipi boşsa
  *   ilk atamada satışın hisse tipi hayvana yazılır.
  */
@@ -1419,6 +1419,122 @@ export async function assignShareSale(
   const found = refreshed.sales.find((s) => s.id === saleId);
   if (!found) throw new Error("Satış kaydı okunamadı.");
   return found;
+}
+
+/**
+ * Aynı müşterinin hisse satış kayıtlarını tek seferde bir hayvana atar
+ * (animalId) veya atamayı topluca kaldırır (null).
+ * Kurallar:
+ * - Yalnızca iptal edilmemiş hisse satışları işlenebilir.
+ * - Aynı işlemdeki tüm kayıtlar aynı hisse tipinde olmalı.
+ * - Atamada tüm kayıtlar atanmamış olmalı; toplam hisse hayvanın boş hissesine sığmalı.
+ * - Hayvanın hisse tipi satışlarınkiyle aynı olmalı; boşsa ilk atamada yazılır.
+ */
+export async function assignShareSales(
+  saleIds: string[],
+  animalId: string | null
+): Promise<SaleWithDetails[]> {
+  const uniqueIds = [...new Set(saleIds.filter((id) => typeof id === "string" && id.length > 0))];
+  if (uniqueIds.length === 0) {
+    throw new Error("Atanacak hisse satışı seçilmedi.");
+  }
+
+  const snapshot = await getAdminSnapshot();
+  const sales: SaleWithDetails[] = [];
+  for (const id of uniqueIds) {
+    const sale = snapshot.sales.find((s) => s.id === id);
+    if (!sale) throw new Error("Seçilen satış kaydı bulunamadı.");
+    if (sale.sale_type !== "hisse") {
+      throw new Error("Yalnızca hisse satışları bu ekrandan atanabilir.");
+    }
+    if (sale.sale_status === "iptal") {
+      throw new Error("İptal edilmiş satış atanamaz.");
+    }
+    sales.push(sale);
+  }
+
+  const tierSet = new Set(
+    sales
+      .map((s) => s.share_unit_price)
+      .filter((price): price is number => price != null)
+  );
+  if (tierSet.size > 1) {
+    throw new Error("Aynı atamada farklı hisse tipleri birlikte kullanılamaz.");
+  }
+  const groupTier = tierSet.size === 1 ? [...tierSet][0] : null;
+  const totalShares = sales.reduce((total, s) => total + Number(s.share_count), 0);
+
+  if (animalId) {
+    if (sales.some((s) => s.animal_id != null)) {
+      throw new Error("Seçilen kayıtlardan biri zaten bir kurbanlığa atanmış.");
+    }
+    const animal = snapshot.animals.find((a) => a.id === animalId);
+    if (!animal) throw new Error("Seçilen kurbanlık bulunamadı.");
+    if (animal.sale_mode !== "hisseli") {
+      throw new Error("Hisse yalnızca hisseli kurbanlığa atanabilir.");
+    }
+    if (
+      animal.share_tier_price != null &&
+      groupTier != null &&
+      animal.share_tier_price !== groupTier
+    ) {
+      throw new Error("Bu kurbanlık farklı bir hisse tipine ait.");
+    }
+    if (totalShares > animal.available_shares) {
+      throw new Error(
+        `Bu kurbanda ${animal.available_shares} boş hisse var; toplam ${totalShares} hisse aynı hayvana sığmıyor.`
+      );
+    }
+    if (animal.share_tier_price == null && groupTier != null) {
+      await updateAnimal(animal.id, { share_tier_price: groupTier });
+    }
+  }
+
+  if (isSupabaseConfigured()) {
+    const supabase = createSupabaseAdminClient();
+    if (supabase) {
+      const { error } = await supabase
+        .from("sales")
+        .update({ animal_id: animalId, delivery_type: "kesim_ve_sokum" })
+        .in("id", uniqueIds);
+      if (error) throw new Error(error.message);
+      const refreshed = await getAdminSnapshot();
+      const updated = uniqueIds
+        .map((id) => refreshed.sales.find((s) => s.id === id))
+        .filter((s): s is SaleWithDetails => Boolean(s));
+      if (updated.length !== uniqueIds.length) {
+        throw new Error("Güncellenen satış kayıtları okunamadı.");
+      }
+      return updated;
+    }
+  }
+
+  const store = await readLocalStore();
+  const now = new Date().toISOString();
+  const idSet = new Set(uniqueIds);
+  let updatedCount = 0;
+  store.sales = store.sales.map((sale) => {
+    if (!idSet.has(sale.id)) return sale;
+    updatedCount++;
+    return {
+      ...sale,
+      animal_id: animalId,
+      delivery_type: "kesim_ve_sokum",
+      updated_at: now,
+    };
+  });
+  if (updatedCount !== uniqueIds.length) {
+    throw new Error("Seçilen satış kaydı bulunamadı.");
+  }
+  await writeLocalStore(store);
+  const refreshed = buildSnapshotFromStore(store);
+  const updated = uniqueIds
+    .map((id) => refreshed.sales.find((s) => s.id === id))
+    .filter((s): s is SaleWithDetails => Boolean(s));
+  if (updated.length !== uniqueIds.length) {
+    throw new Error("Satış kaydı okunamadı.");
+  }
+  return updated;
 }
 
 export interface AddPaymentInput {

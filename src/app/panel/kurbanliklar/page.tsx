@@ -7,6 +7,7 @@ import {
   Camera,
   Clock,
   Edit3,
+  PieChart,
   Plus,
   Search,
   Trash2,
@@ -479,19 +480,31 @@ function KurbanliklarContent() {
 
                   <div className="mt-5 flex items-center gap-2 border-t border-[#EDF2EF] pt-4">
                     {animal.available_shares > 0 ? (
-                      <Link
-                        href={`/panel/satislar?yeni=1&animalId=${animal.id}`}
-                        className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#14532D] px-3 py-2 text-sm font-semibold text-white transition-colors duration-150 hover:bg-[#0F3F22]"
-                      >
-                        <UserPlus className="h-4 w-4" />
-                        Müşteriye Ata
-                      </Link>
+                      animal.sale_mode === "hisseli" ? (
+                        <Link
+                          href={`/panel/hisse-atama?animalId=${animal.id}`}
+                          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#14532D] px-3 py-2 text-center text-sm font-semibold text-white transition-colors duration-150 hover:bg-[#0F3F22]"
+                        >
+                          <PieChart className="h-4 w-4 shrink-0" />
+                          Hisse Ata
+                        </Link>
+                      ) : (
+                        <Link
+                          href={`/panel/satislar?yeni=1&animalId=${animal.id}`}
+                          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#14532D] px-3 py-2 text-center text-sm font-semibold text-white transition-colors duration-150 hover:bg-[#0F3F22]"
+                        >
+                          <UserPlus className="h-4 w-4 shrink-0" />
+                          Müşteriye Ata
+                        </Link>
+                      )
                     ) : (
                       <Link
                         href="/panel/satislar"
-                        className="inline-flex flex-1 items-center justify-center rounded-xl border border-[#DCE3DF] bg-[#F6F8F7] px-3 py-2 text-sm font-semibold text-[#4E5D55]"
+                        className="inline-flex flex-1 items-center justify-center rounded-xl border border-[#DCE3DF] bg-[#F6F8F7] px-3 py-2 text-center text-sm font-semibold text-[#4E5D55]"
                       >
-                        Hissedarları Gör
+                        {animal.sale_mode === "hisseli"
+                          ? "Hissedarları Gör"
+                          : "Satışı Gör"}
                       </Link>
                     )}
 

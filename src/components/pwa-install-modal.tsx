@@ -60,10 +60,11 @@ export function PwaInstallButton() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="inline-flex items-center gap-1.5 rounded-lg border border-[#DCE3DF] bg-white px-3 py-1.5 text-sm font-medium text-[#111915] transition-colors duration-150 hover:bg-[#EDF2EF]"
+        title="Telefona Uygulama Olarak Kur"
+        className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#DCE3DF] bg-white px-2.5 text-sm font-medium text-[#111915] transition-colors duration-150 hover:bg-[#EDF2EF] 2xl:px-3"
       >
-        <Smartphone className="h-4 w-4 text-[#14532D]" />
-        <span className="hidden sm:inline">Telefona Kur</span>
+        <Smartphone className="h-4 w-4 shrink-0 text-[#14532D]" />
+        <span className="hidden 2xl:inline">Telefona Kur</span>
       </button>
 
       {open ? (

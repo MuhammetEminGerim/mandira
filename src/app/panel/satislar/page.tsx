@@ -13,6 +13,7 @@ import {
   Edit3,
   FileText,
   MessageCircle,
+  PieChart,
   Plus,
   Search,
   Trash2,
@@ -673,6 +674,15 @@ function SatislarContent() {
                             >
                               {DELIVERY_TYPE_SHORT[sale.delivery_type]}
                             </span>
+                          ) : sale.sale_type === "hisse" &&
+                            sale.sale_status !== "iptal" ? (
+                            <Link
+                              href={`/panel/hisse-atama?saleId=${encodeURIComponent(sale.id)}`}
+                              className="inline-flex items-center gap-1 rounded border border-amber-300 bg-amber-50 px-1.5 py-1 text-[11px] font-semibold text-amber-900 transition-colors duration-150 hover:bg-amber-100"
+                            >
+                              <PieChart className="h-3 w-3" />
+                              Hayvan ataması bekliyor · Hisse Ata
+                            </Link>
                           ) : (
                             <span className="inline-block rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800">
                               Hayvan ataması bekliyor
@@ -718,6 +728,18 @@ function SatislarContent() {
                       </td>
                       <td className="px-5 py-3.5 text-right">
                         <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                          {sale.sale_type === "hisse" &&
+                          sale.sale_status !== "iptal" &&
+                          !sale.animal_id ? (
+                            <Link
+                              href={`/panel/hisse-atama?saleId=${encodeURIComponent(sale.id)}`}
+                              className="inline-flex items-center gap-1 rounded-lg bg-amber-600 px-2.5 py-1.5 text-xs font-semibold text-white transition-colors duration-150 hover:bg-amber-700"
+                            >
+                              <PieChart className="h-3.5 w-3.5" />
+                              Hisse Ata
+                            </Link>
+                          ) : null}
+
                           <Link
                             href={`/belge/${sale.id}`}
                             className="inline-flex items-center gap-1 rounded-lg bg-[#14532D] px-2.5 py-1.5 text-xs font-semibold text-white transition-colors duration-150 hover:bg-[#0F3F22]"
@@ -818,6 +840,15 @@ function SatislarContent() {
                 </div>
 
                 <div className="flex flex-wrap gap-3">
+                  {!createdSale.animal && createdSale.sale_type === "hisse" ? (
+                    <Link
+                      href={`/panel/hisse-atama?saleId=${encodeURIComponent(createdSale.id)}`}
+                      className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-amber-600 px-4 py-3 text-sm font-semibold text-white hover:bg-amber-700"
+                    >
+                      <PieChart className="h-4 w-4" />
+                      Hisse Ata
+                    </Link>
+                  ) : null}
                   <Link
                     href={`/belge/${createdSale.id}`}
                     className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#14532D] px-4 py-3 text-sm font-semibold text-white hover:bg-[#0F3F22]"

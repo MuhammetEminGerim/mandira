@@ -9,6 +9,7 @@ import {
   FileText,
   ListOrdered,
   MessageCircle,
+  PieChart,
 } from "lucide-react";
 import { usePanel } from "@/components/panel-context";
 import {
@@ -46,6 +47,16 @@ export default function PanelDashboardPage() {
   const { summary, sales, animals, settings } = snapshot;
   const recentSales = sales.filter((s) => s.sale_status !== "iptal").slice(0, 6);
   const openAnimals = animals.filter((a) => a.available_shares > 0);
+  const pendingShareSales = sales.filter(
+    (s) =>
+      s.sale_type === "hisse" &&
+      s.sale_status !== "iptal" &&
+      !s.animal_id
+  );
+  const pendingShareCount = pendingShareSales.reduce(
+    (total, sale) => total + sale.share_count,
+    0
+  );
 
   return (
     <div className="space-y-6">
@@ -77,6 +88,32 @@ export default function PanelDashboardPage() {
           </Link>
         </div>
       </div>
+
+      {pendingShareCount > 0 ? (
+        <section className="flex flex-col gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-900">
+              <PieChart className="h-5 w-5" />
+            </span>
+            <div>
+              <h2 className="text-base font-extrabold text-amber-950 tabular-nums">
+                Atama Bekleyen {pendingShareCount} Hisse
+              </h2>
+              <p className="mt-0.5 text-sm text-amber-900 tabular-nums">
+                {pendingShareSales.length} hisse satış kaydı hisseli kurbanlık
+                bekliyor. Müşterileri uygun kurbanlıklara atayın.
+              </p>
+            </div>
+          </div>
+          <Link
+            href="/panel/hisse-atama"
+            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-[#14532D] px-4 py-2.5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-[#0F3F22]"
+          >
+            Hisse Ata
+            <ArrowRight className="h-4 w-4" />
+          </Link>
+        </section>
+      ) : null}
 
       <section className="grid grid-cols-2 gap-4 lg:grid-cols-3">
         <div className="rounded-2xl border border-[#DCE3DF] bg-white p-5">
@@ -234,7 +271,18 @@ export default function PanelDashboardPage() {
                         {formatCurrency(sale.remaining_amount)}
                       </td>
                       <td className="px-4 py-3.5 text-right">
-                        <div className="inline-flex items-center gap-2">
+                        <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                          {sale.sale_type === "hisse" &&
+                          sale.sale_status !== "iptal" &&
+                          !sale.animal_id ? (
+                            <Link
+                              href={`/panel/hisse-atama?saleId=${encodeURIComponent(sale.id)}`}
+                              className="inline-flex items-center gap-1 rounded-lg bg-amber-600 px-2.5 py-1.5 text-xs font-semibold text-white transition-colors duration-150 hover:bg-amber-700"
+                            >
+                              <PieChart className="h-3.5 w-3.5" />
+                              Ata
+                            </Link>
+                          ) : null}
                           <Link
                             href={`/belge/${sale.id}`}
                             className="inline-flex items-center gap-1 rounded-lg border border-[#DCE3DF] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#111915] transition-colors duration-150 hover:bg-[#EDF2EF]"
@@ -301,10 +349,16 @@ export default function PanelDashboardPage() {
                           </div>
                         </div>
                         <Link
-                          href={`/panel/satislar?yeni=1&animalId=${animal.id}`}
+                          href={
+                            animal.sale_mode === "hisseli"
+                              ? `/panel/hisse-atama?animalId=${animal.id}`
+                              : `/panel/satislar?yeni=1&animalId=${animal.id}`
+                          }
                           className="shrink-0 rounded-lg bg-[#EDF2EF] px-3 py-1.5 text-xs font-semibold text-[#14532D] transition-colors duration-150 hover:bg-[#DCE7E0]"
                         >
-                          Müşteriye Ata
+                          {animal.sale_mode === "hisseli"
+                            ? "Hisse Ata"
+                            : "Müşteriye Ata"}
                         </Link>
                       </div>
 
