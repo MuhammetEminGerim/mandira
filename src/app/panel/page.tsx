@@ -57,6 +57,17 @@ export default function PanelDashboardPage() {
     (total, sale) => total + sale.share_count,
     0
   );
+  const pendingCustomerCount = new Set(
+    pendingShareSales.map((sale) => sale.customer_id)
+  ).size;
+  const pendingTierBreakdown = [
+    ...pendingShareSales.reduce((map, sale) => {
+      const price = sale.share_unit_price;
+      if (price == null) return map;
+      map.set(price, (map.get(price) ?? 0) + sale.share_count);
+      return map;
+    }, new Map<number, number>()),
+  ].sort((a, b) => b[0] - a[0]);
 
   return (
     <div className="space-y-6">
@@ -99,10 +110,22 @@ export default function PanelDashboardPage() {
               <h2 className="text-base font-extrabold text-amber-950 tabular-nums">
                 Atama Bekleyen {pendingShareCount} Hisse
               </h2>
-              <p className="mt-0.5 text-sm text-amber-900 tabular-nums">
-                {pendingShareSales.length} hisse satış kaydı hisseli kurbanlık
-                bekliyor. Müşterileri uygun kurbanlıklara atayın.
+              <p className="mt-0.5 text-sm text-amber-900">
+                {pendingCustomerCount} müşteri bekliyor. Müşterileri uygun
+                kurbanlıklara atayın.
               </p>
+              {pendingTierBreakdown.length > 0 ? (
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  {pendingTierBreakdown.map(([price, shares]) => (
+                    <span
+                      key={price}
+                      className="rounded-full border border-amber-300 bg-white/80 px-2 py-0.5 text-xs font-semibold text-amber-950 tabular-nums"
+                    >
+                      {formatCurrency(price)} · {shares} hisse
+                    </span>
+                  ))}
+                </div>
+              ) : null}
             </div>
           </div>
           <Link
@@ -367,8 +390,11 @@ export default function PanelDashboardPage() {
                           {animal.sold_shares} / {animal.total_shares} hisse dolu
                           ({animal.available_shares} boş)
                         </span>
-                        <span className="font-semibold text-[#111915]">
-                          {formatCurrency(animal.share_price)} / hisse
+                        <span className="font-semibold text-[#111915] tabular-nums">
+                          {formatCurrency(
+                            animal.share_tier_price ?? animal.share_price
+                          )}{" "}
+                          / hisse
                         </span>
                       </div>
                       <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-[#EDF2EF]">

@@ -98,7 +98,45 @@ Bu çalışmada hisse satışlarının kurbanlıklara atanması süreci görün�
 - `src/components/pwa-install-modal.tsx`
   - Kurulum butonunun dar ekranlarda kompakt gösterimi.
 
-## 5. Doğrulama
+## 5. Tek Kayıt / Kod, Fiyat Görünürlüğü ve Parantez Düzeltmesi
+
+### Yeni davranış
+- Aynı müşterinin aynı hisse tipindeki (aynı `share_unit_price`) bekleyen hisse satışı varsa yeni satış ayrı kod açmaz; hisse adedi, tutar, kapora ve tahsilat mevcut kayda eklenir.
+- Aynı müşterinin aynı hisse tipindeki ve aynı atama durumundaki (aynı hayvan veya ikisi de bekleyen) iptal edilmemiş kayıtları tek kayda birleştirilebilir. En yeni kayıt/kod korunur; hisse adedi, tutarlar, ödemeler, notlar ve imzalar aktarılır.
+- Farklı hisse tipleri (42.000 ₺ / 36.000 ₺) ayrı kayıt/kod olarak tutulur.
+- Satışlar ekranında tekrarlayan hisse kaydı varsa uyarı ve “Tekrarlayan Kayıtları Birleştir” butonu görünür.
+- Yeni satış mevcut bekleyen kayda eklendiğinde başarı ekranı “Hisse Mevcut Kayda Eklendi” mesajı gösterir.
+
+### Fiyat görünürlüğü ve metin düzeltmeleri
+- Satışlar tablosunda `Küpe 38 (2 Hisse (42.000 ₺))` gibi çift parantez oluşturan gösterim `Küpe 38 · 2 Hisse (42.000 ₺)` olarak düzeltildi.
+- WhatsApp mesajındaki `Küpe No: 38 (2 Hisse (42.000 ₺))` gösterimi `Küpe No: 38 · 2 Hisse (42.000 ₺)` olarak düzeltildi.
+- Müşteriler ekranında atanmış hisse rozeti de hisse fiyatını gösterir.
+- Özet ekranındaki atama bekleyen kartta müşteri sayısı ve hisse tipi/fiyat dağılımı (örn. `42.000 ₺ · 10 hisse`) görünür; açık kurbanlık kartında atanmış hisse tipi fiyatı esas alınır.
+- Hisse Atama ekranında grup kartı, müşteri hisse tipi/fiyatı ve hayvan kartı hisse tipi etiketi görünür.
+- Kurbanlıklar kartında atanmış hisse tipi fiyatı (`share_tier_price`) öncelikli gösterilir.
+- Kesim Sırası listesindeki hissedar satırları hisse adediyle birlikte hisse fiyatını gösterir.
+
+### Değişen/eklenen dosyalar
+- `src/lib/data-service.ts`: mevcut bekleyen hisse kaydına ekleme, `consolidateShareSales` birleştirme fonksiyonu.
+- `src/app/api/sales/consolidate/route.ts`: yetkili birleştirme API’si.
+- `src/app/panel/satislar/page.tsx`: tekrar kayıt uyarısı/butonu, “mevcut kayda eklendi” mesajı, çift parantez düzeltmesi.
+- `src/lib/format.ts`: WhatsApp paylaşım metninde parantez düzeltmesi.
+- `src/app/panel/page.tsx`, `src/app/panel/hisse-atama/page.tsx`, `src/app/panel/musteriler/page.tsx`, `src/app/panel/kurbanliklar/page.tsx`, `src/app/panel/kesim-sirasi/page.tsx`: hisse fiyatı/tipi görünürlüğü.
+
+### Doğrulama
+- `npx eslint .` hatasız.
+- `npm run build` başarılı.
+- Deneme kopyasında (`http://localhost:3100`, yerel JSON, canlı Supabase’e bağlı değil):
+  - Mevcut 13 kayıt 9 kayda indi; 2 tahsilat korundu; hayvan 38 doluluğu 6/7 kaldı.
+  - Aynı tipte ikinci satış aynı koda eklendi (3 hisse, 2 tahsilat).
+  - Toplam 8 hisse 7 sınırı reddedildi.
+  - Farklı tip (36.000 ₺) ayrı kayıt açtı.
+  - Birleşmiş kayıt hayvana atandı (3/7).
+  - Satışlar ekranındaki birleştirme butonu arayüzden çalıştı; panel sayfaları 200 döndü.
+  - Deneme kopyası test öncesi kullanıcı durumuna geri yüklendi.
+- Canlı Supabase verisine bu aşamada yazma yapılmadı; mevcut tekrarların canlıda birleştirilmesi kullanıcı onayına bağlı.
+
+## 6. Önceki Aşama Doğrulaması
 
 Çalıştırılan komutlar:
 
@@ -125,15 +163,16 @@ Deneme kopyası (`http://localhost:3100`, yerel JSON modu, canlı Supabase’e b
 
 Canlı Supabase veritabanına bu süreçte yazma yapılmadı.
 
-## 6. Bilinen Sınırlar / Sonraki Adımlar
+## 7. Bilinen Sınırlar / Sonraki Adımlar
 
 - Kurbanlık ekleme/düzenleme formunda hisse tipi (42.000 / 36.000) seçimi henüz yok (2. aşama devamı).
 - Mevcut tipsiz hayvanlar için toplu geri doldurma/öneri akışı henüz yok.
 - Hisse tipi doğrulaması atama sırasında kesin uygulanıyor; ileride form ve veri tabanı seviyesinde de sıkılaştırılabilir.
 - Canlı veride 13 hisse satış kaydı toplam 17 hisse ederken tek kurbanlık 7 hisse kapasitelidir; sığmayan gruplarda atama butonu doğru şekilde pasif kalır ve yeni hisseli kurbanlık eklenmesi gerekir.
+- Mevcut tekrarlayan canlı kayıtların birleştirilmesi kullanıcı onayı bekliyor.
 - Görsel/metin cilası ve tutarlı sayaç düzenlemeleri 3. aşamada ele alınabilir.
 
-## 7. Geri Alma
+## 8. Geri Alma
 
 Bu değişiklikler tek commit halindedir. GitHub üzerinden veya yerelde geri almak için:
 

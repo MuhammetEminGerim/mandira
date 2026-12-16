@@ -164,7 +164,7 @@ export function buildCustomerWhatsAppLink(params: {
     "",
     `Belge No: ${params.saleCode}`,
     params.earTagNo
-      ? `Küpe No: ${params.earTagNo} (${params.shareLabel})`
+      ? `Küpe No: ${params.earTagNo} · ${params.shareLabel}`
       : `Hisse: ${params.shareLabel}`,
     `Hizmet Şekli: ${DELIVERY_TYPE_LABELS[params.deliveryType]}`,
     scheduleLine,

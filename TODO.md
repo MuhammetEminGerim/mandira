@@ -22,6 +22,12 @@
 - [x] Aynı müşterinin birden fazla hisse satışını gruplayıp birlikte ata
 - [x] Hayvan kartında aynı müşterinin hissellerini tek satırda göster ve topluca çıkar
 - [x] Grup atamasını deneme kopyasında test et (kapasite, farklı tip, toplu çıkar)
+- [x] Aynı müşterinin aynı hisse tipindeki yeni satışını ayrı kod açmadan mevcut bekleyen kayda ekle (tek kayıt/kod)
+- [x] Mevcut tekrarlayan hisse satış kayıtlarını tek kayda birleştirme API'si ve Satışlar ekranı butonu ekle
+- [x] Hisse tipi/fiyatını tüm ekranlarda görünür kıl; çift parantez gösterimini düzelt
+- [x] Tek kayıt/kod akışını ve birleştirmeyi deneme kopyasında test et
+- [ ] Canlıdaki mevcut tekrarlayan kayıtları birleştir (kullanıcı onayı bekliyor)
+- [ ] Farklı hisse tipleri kuralını kesinleştir (varsayılan: aynı tip tek kayıt, farklı tip ayrı kayıt)
 - [ ] Kurbanlık ekleme/düzenlemede hisse tipi (42.000 / 36.000) seçimi
 - [ ] Hisse tipi uyuşmazlığını atamada kesin engelle
 - [ ] Mevcut tipsiz hayvanlar için güvenli geri doldurma/öneri

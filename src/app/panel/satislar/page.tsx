@@ -137,6 +137,12 @@ function SatislarContent() {
   const [savingSale, setSavingSale] = useState(false);
   const [saleError, setSaleError] = useState<string | null>(null);
   const [createdSale, setCreatedSale] = useState<SaleWithDetails | null>(null);
+  const [createdAppended, setCreatedAppended] = useState(false);
+  const [consolidating, setConsolidating] = useState(false);
+  const [consolidateNotice, setConsolidateNotice] = useState<{
+    tone: "ok" | "error";
+    text: string;
+  } | null>(null);
 
   // Tahsilat Ekle modal state
   const [paymentModalSale, setPaymentModalSale] =
@@ -290,8 +296,59 @@ function SatislarContent() {
     });
   }, [snapshot?.sales, filter, search]);
 
+  const duplicateShareSaleCount = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const sale of snapshot?.sales ?? []) {
+      if (sale.sale_type !== "hisse" || sale.sale_status === "iptal") continue;
+      const key = [
+        sale.customer_id,
+        sale.share_unit_price ?? "yok",
+        sale.animal_id ?? "bekliyor",
+      ].join("|");
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    let duplicates = 0;
+    for (const count of counts.values()) {
+      if (count > 1) duplicates += count - 1;
+    }
+    return duplicates;
+  }, [snapshot?.sales]);
+
+  async function handleConsolidateShareSales() {
+    if (consolidating) return;
+    setConsolidating(true);
+    setConsolidateNotice(null);
+    try {
+      const res = await fetch("/api/sales/consolidate", { method: "POST" });
+      const data = (await res.json()) as {
+        mergedGroups?: number;
+        removedSales?: number;
+        error?: string;
+      };
+      if (!res.ok) {
+        throw new Error(data.error || "Tekrarlayan kayıtlar birleştirilemedi.");
+      }
+      await refresh();
+      setConsolidateNotice({
+        tone: "ok",
+        text: `${data.mergedGroups ?? 0} grup birleştirildi; ${data.removedSales ?? 0} tekrar kayıt kaldırıldı. Müşteri başına tek kayıt/kod kaldı.`,
+      });
+    } catch (err) {
+      setConsolidateNotice({
+        tone: "error",
+        text:
+          err instanceof Error
+            ? err.message
+            : "Tekrarlayan kayıtlar birleştirilemedi.",
+      });
+    } finally {
+      setConsolidating(false);
+    }
+  }
+
   function openNewSaleModal() {
     setCreatedSale(null);
+    setCreatedAppended(false);
     setSaleError(null);
     setAgreedPrice("");
     setDepositAmount("");
@@ -383,7 +440,10 @@ function SatislarContent() {
         });
       }
 
+      const existedBefore =
+        snapshot?.sales.some((s) => s.id === data.sale?.id) ?? false;
       await refresh();
+      setCreatedAppended(existedBefore);
       setCreatedSale(data.sale);
     } catch (err) {
       setSaleError(err instanceof Error ? err.message : "Satış hatası.");
@@ -560,6 +620,46 @@ function SatislarContent() {
         </button>
       </div>
 
+      {consolidateNotice ? (
+        <div
+          className={`rounded-xl border px-4 py-3 text-sm font-medium ${
+            consolidateNotice.tone === "ok"
+              ? "border-emerald-200 bg-emerald-50 text-emerald-900"
+              : "border-red-200 bg-red-50 text-red-800"
+          }`}
+        >
+          {consolidateNotice.text}
+        </div>
+      ) : null}
+
+      {duplicateShareSaleCount > 0 ? (
+        <div className="flex flex-col gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-2.5 text-sm text-amber-950">
+            <TriangleAlert className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />
+            <div>
+              <div className="font-bold">
+                {duplicateShareSaleCount} tekrarlayan hisse satış kaydı var
+              </div>
+              <p className="mt-0.5 text-xs leading-relaxed text-amber-900">
+                Aynı müşterinin aynı hisse tipindeki kayıtları tek kodda
+                birleştirilir; hisse adedi, tahsilatlar ve notlar korunur.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={handleConsolidateShareSales}
+            disabled={consolidating}
+            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-amber-700 px-4 py-2.5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-amber-800 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            <PieChart className="h-4 w-4" />
+            {consolidating
+              ? "Birleştiriliyor..."
+              : "Tekrarlayan Kayıtları Birleştir"}
+          </button>
+        </div>
+      ) : null}
+
       <div className="flex flex-col justify-between gap-3 rounded-2xl border border-[#DCE3DF] bg-white p-4 md:flex-row md:items-center">
         <div
           className="inline-flex flex-wrap rounded-xl bg-[#EDF2EF] p-1"
@@ -664,7 +764,7 @@ function SatislarContent() {
                       <td className="px-4 py-3.5 tabular-nums">
                         <div className="font-semibold text-[#111915]">
                           {sale.animal
-                            ? `${sale.animal.ear_tag_no} (${shareLabel})`
+                            ? `Küpe ${sale.animal.ear_tag_no} · ${shareLabel}`
                             : shareLabel}
                         </div>
                         <div className="mt-1">
@@ -805,7 +905,9 @@ function SatislarContent() {
             <div className="flex items-center justify-between border-b border-[#DCE3DF] pb-4">
               <h2 className="text-lg font-extrabold text-[#111915]">
                 {createdSale
-                  ? "Satış Kaydı ve Belge Oluşturuldu"
+                  ? createdAppended
+                    ? "Hisse Mevcut Kayda Eklendi"
+                    : "Satış Kaydı ve Belge Oluşturuldu"
                   : "Yeni Satış ve Kurban Atama"}
               </h2>
               <button
@@ -823,7 +925,10 @@ function SatislarContent() {
                   <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-[#14532D]" />
                   <div className="text-sm">
                     <div className="font-bold text-[#14532D]">
-                      {createdSale.sale_code} belge numarasıyla kaydedildi
+                      {createdSale.sale_code}{" "}
+                      {createdAppended
+                        ? "kaydına eklendi"
+                        : "belge numarasıyla kaydedildi"}
                     </div>
                     <div className="mt-1 text-[#111915] tabular-nums">
                       {createdSale.customer.full_name} ·{" "}
@@ -904,7 +1009,7 @@ function SatislarContent() {
                       {
                         id: "hisse",
                         title: "Hisse",
-                        desc: "Müşteri hisse tipi ve adedini seçer; hayvan ataması sonra yapılır.",
+                        desc: "Müşteri hisse tipi ve adedini seçer; aynı tipteki bekleyen kayda eklenir, hayvan ataması sonra yapılır.",
                       },
                     ] as const
                   ).map((opt) => {
@@ -1093,8 +1198,10 @@ function SatislarContent() {
                       <p className="rounded-xl border border-[#DCE3DF] bg-[#F6F8F7] px-3.5 py-2.5 text-xs leading-relaxed text-[#4E5D55]">
                         Hayvan şimdi seçilmez. Hisse dağıtımı hayvanların
                         kilosuna göre bayrama yakın yapılır; birden fazla hisse
-                        alan müşterinin hisseleri aynı hayvana atanır. Belgede
-                        kesim bilgisi atamaya kadar &quot;Hayvan ataması yapılınca
+                        alan müşterinin hisseleri aynı hayvana atanır. Aynı
+                        müşterinin bu tipte bekleyen bir kaydı varsa yeni kod
+                        açılmaz; hisseler mevcut kayda eklenir. Belgede kesim
+                        bilgisi atamaya kadar &quot;Hayvan ataması yapılınca
                         bildirilecek&quot; olarak görünür.
                       </p>
                     </div>

@@ -431,8 +431,13 @@ function HisseAtamaContent() {
                             {formatPhoneTR(group.customer.phone)}
                           </div>
                         </div>
-                        <span className="shrink-0 rounded-lg bg-[#14532D] px-2.5 py-1 text-sm font-extrabold text-white tabular-nums">
+                        <span className="shrink-0 rounded-lg bg-[#14532D] px-2.5 py-1 text-center text-sm font-extrabold text-white tabular-nums">
                           {group.shareCount} Hisse
+                          {tier != null ? (
+                            <span className="block text-[10px] font-semibold text-[#BBF7D0]">
+                              {formatCurrency(tier)} / hisse
+                            </span>
+                          ) : null}
                         </span>
                       </div>
                       {group.sales.length > 1 ? (
@@ -634,7 +639,11 @@ function AnimalCard({
               Hisse tipi belirtilmemiş; ilk atamada{" "}
               {tier ? formatCurrency(tier) : ""} olarak işaretlenir.
             </div>
-          ) : null}
+          ) : (
+            <div className="mt-1 inline-flex items-center rounded-full border border-[#BBF7D0] bg-[#ECFDF3] px-2 py-0.5 text-xs font-semibold text-[#14532D] tabular-nums">
+              Hisse tipi: {formatCurrency(animal.share_tier_price)} / hisse
+            </div>
+          )}
         </div>
 
         <div className="text-right">
@@ -676,6 +685,10 @@ function AnimalCard({
             const canUnassign = holder.sales.every(
               (sale) => sale.sale_type === "hisse"
             );
+            const holderTierPrice =
+              holder.sales[0]?.share_unit_price ??
+              animal.share_tier_price ??
+              tier;
             return (
               <li
                 key={holder.customer.id}
@@ -687,6 +700,9 @@ function AnimalCard({
                   </span>
                   <span className="ml-1.5 text-xs text-[#4E5D55] tabular-nums">
                     {holder.shareCount} hisse
+                    {holderTierPrice != null
+                      ? ` · ${formatCurrency(holderTierPrice)} / hisse`
+                      : ""}
                     {holder.sales.length > 1
                       ? ` · ${holder.sales.length} kayıt`
                       : ` · ${holder.sales[0].sale_code}`}

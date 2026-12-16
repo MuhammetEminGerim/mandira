@@ -381,6 +381,10 @@ function KurbanliklarContent() {
             const pct = Math.round(
               (animal.sold_shares / animal.total_shares) * 100
             );
+            const cardSharePrice =
+              animal.sale_mode === "tekil"
+                ? animal.share_price
+                : animal.share_tier_price ?? animal.share_price;
             return (
               <article
                 key={animal.id}
@@ -443,8 +447,8 @@ function KurbanliklarContent() {
                             ? "Satış Fiyatı"
                             : "Hisse Fiyatı"}
                         </div>
-                        <div className="font-bold text-[#111915]">
-                          {formatCurrency(animal.share_price)}
+                        <div className="font-bold text-[#111915] tabular-nums">
+                          {formatCurrency(cardSharePrice)}
                         </div>
                       </div>
                     </div>

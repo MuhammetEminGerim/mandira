@@ -189,7 +189,11 @@ export default function KesimSirasiPage() {
                               <span className="ml-1.5 text-xs text-[#6B7A72]">
                                 {formatPhoneTR(s.customer.phone)}
                                 {animal.sale_mode === "hisseli"
-                                  ? ` · ${s.share_count} hisse`
+                                  ? ` · ${s.share_count} hisse${
+                                      s.share_unit_price != null
+                                        ? ` · ${formatCurrency(s.share_unit_price)}`
+                                        : ""
+                                    }`
                                   : ""}
                               </span>
                             </li>

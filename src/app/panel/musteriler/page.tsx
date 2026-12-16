@@ -276,7 +276,7 @@ export default function MusterilerPage() {
                                 <span className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-900">
                                   Küpe {s.animal.ear_tag_no} ·{" "}
                                   {s.sale_type === "hisse"
-                                    ? `${s.share_count} Hisse`
+                                    ? getSaleShareLabel(s)
                                     : "Tam Kurban"}
                                 </span>
                               ) : s.sale_type === "hisse" ? (

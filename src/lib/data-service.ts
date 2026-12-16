@@ -61,6 +61,15 @@ function normalizeDeliveryType(
   return "kesim_ve_sokum";
 }
 
+function combineSaleNotes(
+  ...notes: (string | null | undefined)[]
+): string | null {
+  const unique = [
+    ...new Set(notes.map((note) => (note ?? "").trim()).filter(Boolean)),
+  ];
+  return unique.length > 0 ? unique.join(" · ") : null;
+}
+
 function normalizeShareTiers(raw: unknown, fallback: ShareTier[]): ShareTier[] {
   if (!Array.isArray(raw)) return fallback;
   const tiers = raw
@@ -1073,6 +1082,121 @@ export async function createSale(
     }
   }
 
+  // Aynı müşterinin aynı hisse tipindeki bekleyen kaydı varsa yeni kod
+  // açmadan hisseleri mevcut kayda ekle (kişi başına tek kayıt).
+  if (saleType === "hisse" && shareUnitPrice != null) {
+    const existing = snapshot.sales
+      .filter(
+        (s) =>
+          s.sale_type === "hisse" &&
+          s.customer_id === customerId &&
+          s.animal_id == null &&
+          s.sale_status !== "iptal" &&
+          s.share_unit_price === shareUnitPrice
+      )
+      .sort((a, b) => {
+        const diff =
+          new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+        if (diff !== 0) return diff;
+        return b.sale_code.localeCompare(a.sale_code);
+      })[0];
+
+    if (existing) {
+      const mergedShares = Number(existing.share_count) + shareCount;
+      if (mergedShares > 7) {
+        throw new Error(
+          `Bu müşterinin bu tipte ${existing.share_count} hissesi var; toplam ${mergedShares} hisse 7 sınırını aşıyor.`
+        );
+      }
+      const mergedAgreed = Number(existing.agreed_price) + agreedPrice;
+      const mergedDeposit = Number(existing.deposit_amount) + depositAmount;
+      const mergedPaid = Number(existing.paid_amount) + depositAmount;
+      const mergedRemaining = Math.max(0, mergedAgreed - mergedPaid);
+      const mergedStatus: SaleStatus =
+        mergedRemaining === 0 ? "tamamlandi" : "aktif";
+      const now = new Date().toISOString();
+      const mergedNotes = combineSaleNotes(existing.notes, input.notes);
+      const mergedCustomerSignature =
+        existing.customer_signature || input.customer_signature || null;
+      const mergedSellerSignature =
+        existing.seller_signature || input.seller_signature || null;
+
+      if (isSupabaseConfigured()) {
+        const supabase = createSupabaseAdminClient();
+        if (supabase) {
+          const { error: updErr } = await supabase
+            .from("sales")
+            .update({
+              share_count: mergedShares,
+              agreed_price: mergedAgreed,
+              deposit_amount: mergedDeposit,
+              paid_amount: mergedPaid,
+              sale_status: mergedStatus,
+              customer_signature: mergedCustomerSignature,
+              seller_signature: mergedSellerSignature,
+              notes: mergedNotes,
+              updated_at: now,
+            })
+            .eq("id", existing.id);
+          if (updErr) throw new Error(updErr.message);
+
+          if (depositAmount > 0) {
+            const { error: payErr } = await supabase.from("payments").insert({
+              sale_id: existing.id,
+              amount: depositAmount,
+              payment_method: input.payment_method ?? "nakit",
+              payment_type:
+                mergedRemaining === 0 ? "kalan_tahsilat" : "kapora",
+              received_by: input.created_by_name?.trim() || "Yetkili",
+              note: "Satış kaydı kapora ödemesi",
+            });
+            if (payErr) throw new Error(payErr.message);
+          }
+
+          const full = await getSaleById(existing.id);
+          if (!full.sale) {
+            throw new Error("Satış kaydı güncellendi ancak okunamadı.");
+          }
+          return full.sale;
+        }
+      }
+
+      const store = await readLocalStore();
+      const idx = store.sales.findIndex((s) => s.id === existing.id);
+      if (idx === -1) throw new Error("Satış kaydı bulunamadı.");
+      store.sales[idx] = {
+        ...store.sales[idx],
+        share_count: mergedShares,
+        agreed_price: mergedAgreed,
+        deposit_amount: mergedDeposit,
+        paid_amount: mergedPaid,
+        remaining_amount: mergedRemaining,
+        sale_status: mergedStatus,
+        customer_signature: mergedCustomerSignature,
+        seller_signature: mergedSellerSignature,
+        notes: mergedNotes,
+        updated_at: now,
+      };
+      if (depositAmount > 0) {
+        store.payments.push({
+          id: `pay-${randomUUID().slice(0, 8)}`,
+          sale_id: existing.id,
+          amount: depositAmount,
+          payment_method: input.payment_method ?? "nakit",
+          payment_type: mergedRemaining === 0 ? "kalan_tahsilat" : "kapora",
+          received_by: input.created_by_name?.trim() || "Yetkili",
+          note: "Satış kaydı kapora ödemesi",
+          paid_at: now,
+        });
+      }
+      await writeLocalStore(store);
+      const refreshed = buildSnapshotFromStore(store);
+      const found = refreshed.sales.find((s) => s.id === existing.id);
+      if (!found) throw new Error("Satış kaydı okunamadı.");
+      return found;
+    }
+  }
+
   // Hisse satışında hayvan satış anında seçilmez; Hisse Atama ekranından sonradan atanır.
   const animal =
     saleType === "tam"
@@ -1343,6 +1467,163 @@ export async function deleteSale(id: string): Promise<void> {
   if (store.sales.length === before) throw new Error("Satış kaydı bulunamadı.");
   store.payments = store.payments.filter((p) => p.sale_id !== id);
   await writeLocalStore(store);
+}
+
+export interface ConsolidateShareSalesResult {
+  mergedGroups: number;
+  removedSales: number;
+}
+
+/**
+ * Aynı müşterinin aynı hisse tipindeki ve aynı atama durumundaki (hayvan_id)
+ * iptal edilmemiş hisse satış kayıtlarını tek kayıtta birleştirir.
+ * En yeni kayıt korunur; hisse adedi, tutarlar, tahsilatlar ve notlar aktarılır.
+ */
+export async function consolidateShareSales(): Promise<ConsolidateShareSalesResult> {
+  const store = await readStore();
+  const groups = new Map<string, Sale[]>();
+  for (const sale of store.sales) {
+    if (sale.sale_type !== "hisse" || sale.sale_status === "iptal") continue;
+    const key = [
+      sale.customer_id,
+      sale.share_unit_price ?? "null",
+      sale.animal_id ?? "null",
+    ].join("|");
+    const list = groups.get(key) ?? [];
+    list.push(sale);
+    groups.set(key, list);
+  }
+
+  const mergePlans: {
+    survivorId: string;
+    donorIds: string[];
+    merged: Sale;
+  }[] = [];
+
+  for (const list of groups.values()) {
+    if (list.length < 2) continue;
+    const sorted = [...list].sort((a, b) => {
+      const diff =
+        new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
+      if (diff !== 0) return diff;
+      return a.sale_code.localeCompare(b.sale_code);
+    });
+    const survivor = sorted[sorted.length - 1];
+    const donors = sorted.slice(0, -1);
+    const shareCount = sorted.reduce(
+      (sum, sale) => sum + Number(sale.share_count),
+      0
+    );
+    const agreedPrice = sorted.reduce(
+      (sum, sale) => sum + Number(sale.agreed_price),
+      0
+    );
+    const depositAmount = sorted.reduce(
+      (sum, sale) => sum + Number(sale.deposit_amount),
+      0
+    );
+    const paidAmount = sorted.reduce(
+      (sum, sale) => sum + Number(sale.paid_amount),
+      0
+    );
+    const remainingAmount = Math.max(0, agreedPrice - paidAmount);
+    const now = new Date().toISOString();
+
+    const merged: Sale = {
+      ...survivor,
+      share_count: shareCount,
+      agreed_price: agreedPrice,
+      deposit_amount: depositAmount,
+      paid_amount: paidAmount,
+      remaining_amount: remainingAmount,
+      sale_status: remainingAmount === 0 ? "tamamlandi" : "aktif",
+      customer_signature:
+        survivor.customer_signature ??
+        sorted.find((sale) => sale.customer_signature)?.customer_signature ??
+        null,
+      seller_signature:
+        survivor.seller_signature ??
+        sorted.find((sale) => sale.seller_signature)?.seller_signature ??
+        null,
+      created_by_name:
+        survivor.created_by_name ??
+        sorted.find((sale) => sale.created_by_name)?.created_by_name ??
+        null,
+      notes: combineSaleNotes(...sorted.map((sale) => sale.notes)),
+      updated_at: now,
+    };
+
+    mergePlans.push({
+      survivorId: survivor.id,
+      donorIds: donors.map((donor) => donor.id),
+      merged,
+    });
+  }
+
+  if (mergePlans.length === 0) {
+    return { mergedGroups: 0, removedSales: 0 };
+  }
+
+  const removedSales = mergePlans.reduce(
+    (sum, plan) => sum + plan.donorIds.length,
+    0
+  );
+
+  if (isSupabaseConfigured()) {
+    const supabase = createSupabaseAdminClient();
+    if (supabase) {
+      for (const plan of mergePlans) {
+        const { error: saleErr } = await supabase
+          .from("sales")
+          .update({
+            share_count: plan.merged.share_count,
+            agreed_price: plan.merged.agreed_price,
+            deposit_amount: plan.merged.deposit_amount,
+            paid_amount: plan.merged.paid_amount,
+            sale_status: plan.merged.sale_status,
+            customer_signature: plan.merged.customer_signature,
+            seller_signature: plan.merged.seller_signature,
+            created_by_name: plan.merged.created_by_name,
+            notes: plan.merged.notes,
+            updated_at: plan.merged.updated_at,
+          })
+          .eq("id", plan.survivorId);
+        if (saleErr) throw new Error(saleErr.message);
+
+        const { error: payErr } = await supabase
+          .from("payments")
+          .update({ sale_id: plan.survivorId })
+          .in("sale_id", plan.donorIds);
+        if (payErr) throw new Error(payErr.message);
+
+        const { error: delErr } = await supabase
+          .from("sales")
+          .delete()
+          .in("id", plan.donorIds);
+        if (delErr) throw new Error(delErr.message);
+      }
+      return { mergedGroups: mergePlans.length, removedSales };
+    }
+  }
+
+  const donorToSurvivor = new Map<string, string>();
+  const mergedById = new Map<string, Sale>(
+    mergePlans.map((plan) => [plan.survivorId, plan.merged])
+  );
+  for (const plan of mergePlans) {
+    for (const donorId of plan.donorIds) {
+      donorToSurvivor.set(donorId, plan.survivorId);
+    }
+  }
+  store.sales = store.sales
+    .filter((sale) => !donorToSurvivor.has(sale.id))
+    .map((sale) => mergedById.get(sale.id) ?? sale);
+  store.payments = store.payments.map((payment) => {
+    const survivorId = donorToSurvivor.get(payment.sale_id);
+    return survivorId ? { ...payment, sale_id: survivorId } : payment;
+  });
+  await writeLocalStore(store);
+  return { mergedGroups: mergePlans.length, removedSales };
 }
 
 /**
