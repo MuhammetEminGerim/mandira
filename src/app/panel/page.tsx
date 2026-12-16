@@ -350,7 +350,9 @@ export default function PanelDashboardPage() {
             <div className="divide-y divide-[#EDF2EF]">
               {openAnimals.length === 0 ? (
                 <div className="p-5 text-sm text-[#4E5D55]">
-                  Tüm kurbanlıkların hisseleri doldu.
+                  {animals.length === 0
+                    ? "Henüz kurbanlık eklenmedi."
+                    : "Tüm kurbanlıkların hisseleri doldu."}
                 </div>
               ) : (
                 openAnimals.map((animal) => {
