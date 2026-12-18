@@ -19,7 +19,6 @@ import {
   Trash2,
   TriangleAlert,
   UserRound,
-  Wallet,
   X,
 } from "lucide-react";
 import {
@@ -27,16 +26,16 @@ import {
   isCustomerEligibleForSaleType,
   type CustomerKind,
 } from "@/lib/customer-segments";
+import { PriceInput } from "@/components/price-input";
 import { usePanel } from "@/components/panel-context";
 import { SignaturePad } from "@/components/signature-pad";
 import {
   buildCustomerWhatsAppLink,
   formatCurrency,
-  formatDateTimeTR,
   formatPhoneTR,
+  formatPriceInput,
   getDeliveryTypeTone,
-  PAYMENT_METHOD_LABELS,
-  PAYMENT_TYPE_LABELS,
+  parsePriceInput,
   SPECIES_LABELS,
   getSaleShareLabel,
 } from "@/lib/format";
@@ -48,7 +47,6 @@ import {
 } from "@/lib/slaughter-schedule";
 import type {
   DeliveryType,
-  PaymentMethod,
   SaleWithDetails,
 } from "@/types/mandira";
 
@@ -61,7 +59,6 @@ type SaleEditView = "secim" | "musteri" | "kesim";
 interface CustomerEditFields {
   full_name?: string;
   phone?: string;
-  tc_no?: string;
   address?: string;
   notes?: string;
 }
@@ -123,7 +120,6 @@ function SatislarContent() {
     useState(initialCustomerId);
   const [newCustomerName, setNewCustomerName] = useState("");
   const [newCustomerPhone, setNewCustomerPhone] = useState("");
-  const [newCustomerTc, setNewCustomerTc] = useState("");
   // Adres yalnızca canlı teslimde (hayvan müşteriye götürülecekse) sorulur
   const [deliveryAddress, setDeliveryAddress] = useState("");
 
@@ -132,9 +128,15 @@ function SatislarContent() {
   // Hisse satışı: hisse tipi (tek hisse bedeli) ve adedi
   const [shareTierPrice, setShareTierPrice] = useState<number | null>(null);
   const [hisseCount, setHisseCount] = useState("1");
-  const [agreedPrice, setAgreedPrice] = useState("");
-  const [depositAmount, setDepositAmount] = useState("");
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("nakit");
+  const [agreedPrice, setAgreedPrice] = useState(() => {
+    if (!initialAnimalId) return "";
+    const animal = snapshot?.animals.find((a) => a.id === initialAnimalId);
+    return animal && animal.share_price > 0
+      ? formatPriceInput(animal.share_price)
+      : "";
+  });
+
+
   const [saleNotes, setSaleNotes] = useState("");
   const [customerSignature, setCustomerSignature] = useState<string | null>(
     null
@@ -148,15 +150,6 @@ function SatislarContent() {
     tone: "ok" | "error";
     text: string;
   } | null>(null);
-
-  // Tahsilat Ekle modal state
-  const [paymentModalSale, setPaymentModalSale] =
-    useState<SaleWithDetails | null>(null);
-  const [payAmount, setPayAmount] = useState("");
-  const [payMethod, setPayMethod] = useState<PaymentMethod>("nakit");
-  const [payNote, setPayNote] = useState("");
-  const [savingPay, setSavingPay] = useState(false);
-  const [payError, setPayError] = useState<string | null>(null);
 
   // Satış Düzenle modal state
   const [edit, setEdit] = useState<SaleEditState | null>(null);
@@ -197,7 +190,7 @@ function SatislarContent() {
       (animal?.slaughter_order_no != null ? String(animal.slaughter_order_no) : "");
     const customTime =
       f.estimated_slaughter_time ?? animal?.estimated_slaughter_time ?? "";
-    const agreed = f.agreed_price ?? String(editSale.agreed_price);
+    const agreed = f.agreed_price ?? formatPriceInput(editSale.agreed_price);
     const conflict =
       animal && deliveryType !== "canli_teslim" && orderNo
         ? (snapshot?.animals ?? []).find(
@@ -222,7 +215,10 @@ function SatislarContent() {
       agreed,
       shareCount: f.share_count ?? String(editSale.share_count),
       saleNotes: f.sale_notes ?? editSale.notes ?? "",
-      remaining: Math.max(0, (Number(agreed) || 0) - editSale.paid_amount),
+      remaining: Math.max(
+        0,
+        parsePriceInput(agreed) - editSale.paid_amount
+      ),
       conflict,
       previewTime,
     };
@@ -265,10 +261,9 @@ function SatislarContent() {
   const hisseDefaultTotal = (shareTierPrice ?? 0) * hisseCountNumber;
 
   const effectiveAgreedPrice = useMemo(() => {
-    if (agreedPrice !== "") return Number(agreedPrice) || 0;
-    if (saleType === "hisse") return hisseDefaultTotal;
-    return selectedAnimal?.share_price ?? 0;
-  }, [agreedPrice, saleType, hisseDefaultTotal, selectedAnimal]);
+    if (agreedPrice !== "") return parsePriceInput(agreedPrice);
+    return 0;
+  }, [agreedPrice]);
 
   const customerKindById = useMemo(() => {
     const map = new Map<string, CustomerKind>();
@@ -327,7 +322,7 @@ function SatislarContent() {
           s.sale_code.toLowerCase().includes(q) ||
           s.customer.full_name.toLowerCase().includes(q) ||
           s.customer.phone.includes(q) ||
-          (s.customer.tc_no ?? "").includes(q) ||
+
           (s.animal?.ear_tag_no ?? "").toLowerCase().includes(q)
         );
       }
@@ -390,7 +385,7 @@ function SatislarContent() {
     setCreatedAppended(false);
     setSaleError(null);
     setAgreedPrice("");
-    setDepositAmount("");
+
     setSelectedAnimalId("");
     setShareTierPrice(null);
     setHisseCount("1");
@@ -417,7 +412,7 @@ function SatislarContent() {
 
     try {
       const total = effectiveAgreedPrice;
-      const deposit = Math.max(0, Number(depositAmount) || 0);
+      const deposit = 0;
 
       const payload: Record<string, unknown> =
         saleType === "hisse"
@@ -435,7 +430,6 @@ function SatislarContent() {
       Object.assign(payload, {
         agreed_price: total,
         deposit_amount: deposit,
-        payment_method: paymentMethod,
         customer_signature: customerSignature,
         notes: saleNotes || null,
       });
@@ -449,7 +443,6 @@ function SatislarContent() {
         payload.new_customer = {
           full_name: newCustomerName,
           phone: newCustomerPhone,
-          tc_no: newCustomerTc || null,
           address: address || null,
         };
       } else {
@@ -487,34 +480,6 @@ function SatislarContent() {
       setSaleError(err instanceof Error ? err.message : "Satış hatası.");
     } finally {
       setSavingSale(false);
-    }
-  }
-
-  async function handleAddPayment(e: React.FormEvent) {
-    e.preventDefault();
-    if (!paymentModalSale) return;
-    setSavingPay(true);
-    setPayError(null);
-    try {
-      const res = await fetch(`/api/sales/${paymentModalSale.id}/payments`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          amount: Number(payAmount) || 0,
-          payment_method: payMethod,
-          note: payNote || null,
-        }),
-      });
-      const data = (await res.json()) as { error?: string };
-      if (!res.ok) throw new Error(data.error || "Tahsilat eklenemedi.");
-      await refresh();
-      setPaymentModalSale(null);
-      setPayAmount("");
-      setPayNote("");
-    } catch (err) {
-      setPayError(err instanceof Error ? err.message : "Tahsilat hatası.");
-    } finally {
-      setSavingPay(false);
     }
   }
 
@@ -578,7 +543,6 @@ function SatislarContent() {
         const body: Record<string, unknown> = {};
         if (c.full_name !== undefined) body.full_name = c.full_name;
         if (c.phone !== undefined) body.phone = c.phone;
-        if (c.tc_no !== undefined) body.tc_no = c.tc_no || null;
         if (c.address !== undefined) body.address = c.address || null;
         if (c.notes !== undefined) body.notes = c.notes || null;
         if (Object.keys(body).length > 0) {
@@ -604,7 +568,7 @@ function SatislarContent() {
         if (s.share_count !== undefined)
           saleBody.share_count = Number(s.share_count) || 1;
         if (s.agreed_price !== undefined)
-          saleBody.agreed_price = Number(s.agreed_price) || 0;
+          saleBody.agreed_price = parsePriceInput(s.agreed_price);
         if (s.sale_notes !== undefined) saleBody.notes = s.sale_notes;
         if (Object.keys(saleBody).length > 0) {
           await patchJson(`/api/sales/${editSale.id}`, saleBody);
@@ -640,11 +604,11 @@ function SatislarContent() {
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
           <h1 className="text-2xl font-extrabold tracking-tight text-[#111915]">
-            Satışlar, Kurban Atama ve Tahsilat
+            Satışlar ve Kurban Atama
           </h1>
           <p className="mt-1 text-sm text-[#4E5D55]">
-            Kurbanları müşterilere atayın, kesim/söküm hizmet şeklini belirleyin,
-            kapora ve kalan bakiyeyi takip edip dijital PDF belge oluşturun
+            Kurbanları müşterilere atayın, kesim/söküm hizmet şeklini belirleyin
+            ve dijital PDF belge oluşturun
           </p>
         </div>
 
@@ -734,7 +698,7 @@ function SatislarContent() {
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Belge no, müşteri, TC veya küpe ara..."
+            placeholder="Belge no, müşteri veya küpe ara..."
             className="w-full rounded-xl border border-[#C6D2CB] bg-white py-2 pl-9 pr-3 text-sm text-[#111915] placeholder:text-[#6B7A72] focus:border-[#14532D] focus:outline-none"
           />
         </div>
@@ -864,14 +828,14 @@ function SatislarContent() {
                       >
                         {formatCurrency(sale.remaining_amount)}
                       </td>
-                      <td className="px-5 py-3.5 text-right">
-                        <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                      <td className="px-5 py-3.5">
+                        <div className="ml-auto grid w-[190px] grid-cols-2 gap-1.5">
                           {sale.sale_type === "hisse" &&
                           sale.sale_status !== "iptal" &&
                           !sale.animal_id ? (
                             <Link
                               href={`/panel/hisse-atama?saleId=${encodeURIComponent(sale.id)}`}
-                              className="inline-flex items-center gap-1 rounded-lg bg-amber-600 px-2.5 py-1.5 text-xs font-semibold text-white transition-colors duration-150 hover:bg-amber-700"
+                              className="col-span-2 inline-flex items-center justify-center gap-1.5 rounded-lg bg-amber-600 px-2.5 py-1.5 text-xs font-semibold text-white transition-colors duration-150 hover:bg-amber-700"
                             >
                               <PieChart className="h-3.5 w-3.5" />
                               Hisse Ata
@@ -880,34 +844,17 @@ function SatislarContent() {
 
                           <Link
                             href={`/belge/${sale.id}`}
-                            className="inline-flex items-center gap-1 rounded-lg bg-[#14532D] px-2.5 py-1.5 text-xs font-semibold text-white transition-colors duration-150 hover:bg-[#0F3F22]"
+                            className="inline-flex items-center justify-center gap-1 rounded-lg bg-[#14532D] px-2.5 py-1.5 text-xs font-semibold text-white transition-colors duration-150 hover:bg-[#0F3F22]"
                           >
                             <FileText className="h-3.5 w-3.5" />
                             PDF Belge
                           </Link>
 
-                          {sale.sale_status !== "iptal" &&
-                          sale.remaining_amount > 0 ? (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setPaymentModalSale(sale);
-                                setPayAmount(String(sale.remaining_amount));
-                                setPayNote("");
-                                setPayError(null);
-                              }}
-                              className="inline-flex items-center gap-1 rounded-lg border border-[#DCE3DF] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#111915] hover:bg-[#EDF2EF]"
-                            >
-                              <Wallet className="h-3.5 w-3.5 text-[#14532D]" />
-                              Tahsilat
-                            </button>
-                          ) : null}
-
                           <a
                             href={waHref}
                             target="_blank"
                             rel="noreferrer"
-                            className="inline-flex items-center gap-1 rounded-lg border border-[#BBF7D0] bg-[#ECFDF3] px-2.5 py-1.5 text-xs font-semibold text-[#14532D] hover:bg-[#DCFCE7]"
+                            className="inline-flex items-center justify-center gap-1 rounded-lg border border-[#BBF7D0] bg-[#ECFDF3] px-2.5 py-1.5 text-xs font-semibold text-[#14532D] hover:bg-[#DCFCE7]"
                           >
                             <MessageCircle className="h-3.5 w-3.5" />
                             WP
@@ -916,7 +863,7 @@ function SatislarContent() {
                           <button
                             type="button"
                             onClick={() => openEditSale(sale)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-[#DCE3DF] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#111915] hover:bg-[#EDF2EF]"
+                            className="col-span-2 inline-flex items-center justify-center gap-1 rounded-lg border border-[#DCE3DF] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#111915] hover:bg-[#EDF2EF]"
                           >
                             <Edit3 className="h-3.5 w-3.5 text-[#14532D]" />
                             Düzenle
@@ -1059,8 +1006,22 @@ function SatislarContent() {
                         aria-pressed={checked}
                         onClick={() => {
                           setSaleType(opt.id);
-                          setAgreedPrice("");
                           setSaleError(null);
+                          if (opt.id === "hisse") {
+                            setAgreedPrice(
+                              shareTierPrice
+                                ? formatPriceInput(
+                                    shareTierPrice * hisseCountNumber
+                                  )
+                                : ""
+                            );
+                          } else {
+                            setAgreedPrice(
+                              selectedAnimal && selectedAnimal.share_price > 0
+                                ? formatPriceInput(selectedAnimal.share_price)
+                                : ""
+                            );
+                          }
                           if (
                             selectedCustomerId &&
                             !isCustomerEligibleForSaleType(
@@ -1144,7 +1105,6 @@ function SatislarContent() {
                             return (
                               <option key={c.id} value={c.id}>
                                 {c.full_name} · {formatPhoneTR(c.phone)}
-                                {c.tc_no ? ` · TC ${c.tc_no}` : ""}
                                 {typeTag}
                               </option>
                             );
@@ -1181,18 +1141,6 @@ function SatislarContent() {
                         placeholder="Telefon (05XX...) *"
                         className="rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm tabular-nums focus:border-[#14532D] focus:outline-none"
                       />
-                      <input
-                        type="text"
-                        maxLength={11}
-                        value={newCustomerTc}
-                        onChange={(e) =>
-                          setNewCustomerTc(
-                            e.target.value.replace(/\D/g, "").slice(0, 11)
-                          )
-                        }
-                        placeholder="TC Kimlik No (11 hane)"
-                        className="rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm tabular-nums focus:border-[#14532D] focus:outline-none sm:col-span-2"
-                      />
                       <p className="text-xs leading-relaxed text-[#4E5D55] sm:col-span-2">
                         Müşteri kaydı yalnızca bu satış kaydedildiğinde
                         otomatik oluşturulur; ayrı müşteri ekleme ekranı yoktur.
@@ -1218,7 +1166,9 @@ function SatislarContent() {
                               aria-pressed={checked}
                               onClick={() => {
                                 setShareTierPrice(tier.price);
-                                setAgreedPrice("");
+                                setAgreedPrice(
+                                  formatPriceInput(tier.price * hisseCountNumber)
+                                );
                               }}
                               className={`rounded-xl border p-3.5 text-left transition-colors duration-150 ${
                                 checked
@@ -1249,8 +1199,17 @@ function SatislarContent() {
                         <select
                           value={String(hisseCountNumber)}
                           onChange={(e) => {
-                            setHisseCount(e.target.value);
-                            setAgreedPrice("");
+                            const nextCount = e.target.value;
+                            setHisseCount(nextCount);
+                            const count = Math.min(
+                              7,
+                              Math.max(1, Math.round(Number(nextCount) || 1))
+                            );
+                            setAgreedPrice(
+                              shareTierPrice
+                                ? formatPriceInput(shareTierPrice * count)
+                                : ""
+                            );
                           }}
                           className="w-28 rounded-xl border border-[#C6D2CB] bg-white px-3 py-2 text-sm tabular-nums focus:border-[#14532D] focus:outline-none"
                         >
@@ -1353,8 +1312,16 @@ function SatislarContent() {
                         required
                         value={selectedAnimal?.id || ""}
                         onChange={(e) => {
-                          setSelectedAnimalId(e.target.value);
-                          setAgreedPrice("");
+                          const nextId = e.target.value;
+                          setSelectedAnimalId(nextId);
+                          const nextAnimal = openAnimals.find(
+                            (a) => a.id === nextId
+                          );
+                          setAgreedPrice(
+                            nextAnimal && nextAnimal.share_price > 0
+                              ? formatPriceInput(nextAnimal.share_price)
+                              : ""
+                          );
                         }}
                         className="w-full rounded-xl border border-[#C6D2CB] bg-white px-3 py-2.5 text-sm focus:border-[#14532D] focus:outline-none"
                       >
@@ -1451,65 +1418,17 @@ function SatislarContent() {
                     <label className="block text-sm font-medium text-[#111915]">
                       Anlaşılan Tutar (₺) *
                     </label>
-                    <input
+                    <PriceInput
                       required
-                      type="number"
-                      min={0}
-                      value={
-                        agreedPrice === ""
-                          ? String(effectiveAgreedPrice)
-                          : agreedPrice
+                      value={agreedPrice}
+                      onChange={setAgreedPrice}
+                      placeholder={
+                        effectiveAgreedPrice > 0
+                          ? formatPriceInput(effectiveAgreedPrice)
+                          : "0"
                       }
-                      onChange={(e) => setAgreedPrice(e.target.value)}
                       className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm tabular-nums focus:border-[#14532D] focus:outline-none"
                     />
-                  </div>
-
-                  <div>
-                    <label className="block text-sm font-medium text-[#111915]">
-                      Verilen Kapora (₺)
-                    </label>
-                    <input
-                      type="number"
-                      min={0}
-                      max={effectiveAgreedPrice}
-                      value={depositAmount}
-                      onChange={(e) => setDepositAmount(e.target.value)}
-                      placeholder="0"
-                      className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm tabular-nums focus:border-[#14532D] focus:outline-none"
-                    />
-                  </div>
-                </div>
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#F6F8F7] px-4 py-3 text-sm tabular-nums">
-                  <span className="text-[#4E5D55]">
-                    Hesaplanan Kalan Miktar:
-                  </span>
-                  <strong className="text-lg font-extrabold text-[#B91C1C]">
-                    {formatCurrency(
-                      Math.max(
-                        0,
-                        effectiveAgreedPrice - (Number(depositAmount) || 0)
-                      )
-                    )}
-                  </strong>
-                </div>
-
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div>
-                    <label className="block text-sm font-medium text-[#111915]">
-                      Ödeme Yöntemi
-                    </label>
-                    <select
-                      value={paymentMethod}
-                      onChange={(e) =>
-                        setPaymentMethod(e.target.value as PaymentMethod)
-                      }
-                      className="mt-1 w-full rounded-xl border border-[#C6D2CB] bg-white px-3 py-2 text-sm focus:border-[#14532D] focus:outline-none"
-                    >
-                      <option value="nakit">Nakit</option>
-                      <option value="iban_havale">IBAN / Havale</option>
-                      <option value="kredi_karti">Kredi Kartı</option>
-                    </select>
                   </div>
 
                   <div>
@@ -1520,7 +1439,7 @@ function SatislarContent() {
                       type="text"
                       value={saleNotes}
                       onChange={(e) => setSaleNotes(e.target.value)}
-                      placeholder="Örn. Kalan ödeme bayram sabahı alınacak"
+                      placeholder="Örn. Kişisel teslim notu"
                       className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm focus:border-[#14532D] focus:outline-none"
                     />
                   </div>
@@ -1627,8 +1546,8 @@ function SatislarContent() {
                         Müşteri Bilgilerini Güncelle
                       </span>
                       <span className="mt-0.5 block text-xs leading-snug text-[#4E5D55]">
-                        Ad soyad, telefon, TC ve not. Müşteriler
-                        sayfasında ve bu müşterinin tüm belgelerinde güncellenir.
+                        Ad soyad, telefon ve not. Müşteriler sayfasında ve bu
+                        müşterinin tüm belgelerinde güncellenir.
                       </span>
                     </span>
                     <ChevronRight className="h-4 w-4 shrink-0 text-[#4E5D55] transition-transform duration-150 group-hover:translate-x-0.5" />
@@ -1706,39 +1625,18 @@ function SatislarContent() {
                   />
                 </div>
 
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div>
-                    <label className="block text-sm font-medium text-[#111915]">
-                      Telefon
-                    </label>
-                    <input
-                      required
-                      type="tel"
-                      value={edit.customer.phone ?? editSale.customer.phone}
-                      onChange={(e) => updateCustomerField("phone", e.target.value)}
-                      placeholder="05XX XXX XX XX"
-                      className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm tabular-nums focus:border-[#14532D] focus:outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-[#111915]">
-                      TC Kimlik No
-                    </label>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      maxLength={11}
-                      value={edit.customer.tc_no ?? editSale.customer.tc_no ?? ""}
-                      onChange={(e) =>
-                        updateCustomerField(
-                          "tc_no",
-                          e.target.value.replace(/\D/g, "").slice(0, 11)
-                        )
-                      }
-                      placeholder="11 hane"
-                      className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm tabular-nums focus:border-[#14532D] focus:outline-none"
-                    />
-                  </div>
+                <div>
+                  <label className="block text-sm font-medium text-[#111915]">
+                    Telefon
+                  </label>
+                  <input
+                    required
+                    type="tel"
+                    value={edit.customer.phone ?? editSale.customer.phone}
+                    onChange={(e) => updateCustomerField("phone", e.target.value)}
+                    placeholder="05XX XXX XX XX"
+                    className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm tabular-nums focus:border-[#14532D] focus:outline-none"
+                  />
                 </div>
 
                 {editSale.delivery_type === "canli_teslim" ? (
@@ -1974,12 +1872,10 @@ function SatislarContent() {
                       <label className="block text-sm font-medium text-[#111915]">
                         Anlaşılan Tutar (₺)
                       </label>
-                      <input
-                        type="number"
-                        min={editSale.paid_amount}
+                      <PriceInput
                         value={slaughterView.agreed}
-                        onChange={(e) =>
-                          updateSlaughterField("agreed_price", e.target.value)
+                        onChange={(value) =>
+                          updateSlaughterField("agreed_price", value)
                         }
                         className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm tabular-nums focus:border-[#14532D] focus:outline-none"
                       />
@@ -2038,136 +1934,6 @@ function SatislarContent() {
         </div>
       ) : null}
 
-      {/* Tahsilat Ekle Modalı */}
-      {paymentModalSale ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
-          role="dialog"
-          aria-modal="true"
-        >
-          <div className="w-full max-w-md rounded-2xl border border-[#DCE3DF] bg-white p-6 shadow-xl">
-            <div className="flex items-center justify-between border-b border-[#DCE3DF] pb-4">
-              <div>
-                <h2 className="text-lg font-extrabold text-[#111915]">
-                  Tahsilat Ekle
-                </h2>
-                <p className="text-xs text-[#4E5D55] tabular-nums">
-                  {paymentModalSale.sale_code} ·{" "}
-                  {paymentModalSale.customer.full_name}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setPaymentModalSale(null)}
-                className="rounded-lg p-1.5 text-[#4E5D55] hover:bg-[#EDF2EF]"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <div className="mt-4 rounded-xl bg-[#F6F8F7] p-3 text-sm tabular-nums">
-              <div className="flex justify-between">
-                <span className="text-[#4E5D55]">Kalan Bakiye:</span>
-                <strong className="text-[#B91C1C]">
-                  {formatCurrency(paymentModalSale.remaining_amount)}
-                </strong>
-              </div>
-            </div>
-
-            {paymentModalSale.payments.length > 0 ? (
-              <div className="mt-4 space-y-1.5">
-                <div className="text-xs font-semibold text-[#4E5D55]">
-                  Önceki Ödemeler
-                </div>
-                {paymentModalSale.payments.map((p) => (
-                  <div
-                    key={p.id}
-                    className="flex items-center justify-between border-b border-[#EDF2EF] py-1.5 text-xs tabular-nums"
-                  >
-                    <span>
-                      {PAYMENT_TYPE_LABELS[p.payment_type]} (
-                      {PAYMENT_METHOD_LABELS[p.payment_method]}) ·{" "}
-                      {formatDateTimeTR(p.paid_at)}
-                    </span>
-                    <strong className="text-[#15803D]">
-                      {formatCurrency(p.amount)}
-                    </strong>
-                  </div>
-                ))}
-              </div>
-            ) : null}
-
-            <form onSubmit={handleAddPayment} className="mt-4 space-y-3.5">
-              {payError ? (
-                <div className="rounded-lg border border-red-200 bg-red-50 p-2.5 text-xs font-medium text-red-800">
-                  {payError}
-                </div>
-              ) : null}
-
-              <div>
-                <label className="block text-sm font-medium text-[#111915]">
-                  Tahsil Edilen Tutar (₺) *
-                </label>
-                <input
-                  required
-                  type="number"
-                  min={1}
-                  value={payAmount}
-                  onChange={(e) => setPayAmount(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm tabular-nums focus:border-[#14532D] focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-[#111915]">
-                  Ödeme Yöntemi
-                </label>
-                <select
-                  value={payMethod}
-                  onChange={(e) =>
-                    setPayMethod(e.target.value as PaymentMethod)
-                  }
-                  className="mt-1 w-full rounded-xl border border-[#C6D2CB] bg-white px-3 py-2 text-sm focus:border-[#14532D] focus:outline-none"
-                >
-                  <option value="nakit">Nakit</option>
-                  <option value="iban_havale">IBAN / Havale</option>
-                  <option value="kredi_karti">Kredi Kartı</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-[#111915]">
-                  Açıklama
-                </label>
-                <input
-                  type="text"
-                  value={payNote}
-                  onChange={(e) => setPayNote(e.target.value)}
-                  placeholder="Örn. Kalan bakiye elden alındı"
-                  className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm focus:border-[#14532D] focus:outline-none"
-                />
-              </div>
-
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setPaymentModalSale(null)}
-                  className="rounded-xl border border-[#DCE3DF] px-4 py-2 text-sm font-semibold text-[#4E5D55]"
-                >
-                  Kapat
-                </button>
-                <button
-                  type="submit"
-                  disabled={savingPay}
-                  className="rounded-xl bg-[#14532D] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0F3F22] disabled:opacity-60"
-                >
-                  {savingPay ? "Kaydediliyor..." : "Tahsilatı Kaydet"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      ) : null}
     </div>
   );
 }

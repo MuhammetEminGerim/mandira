@@ -15,6 +15,22 @@ export function formatCurrency(amount: number | null | undefined): string {
   return `${currencyFormatter.format(Math.round(safe))} ₺`;
 }
 
+/** Fiyat kutuları için binlik ayraçlı gösterim: "250000" -> "250.000" */
+export function formatPriceInput(value: string | number | null | undefined): string {
+  const digits = extractDigits(String(value ?? ""));
+  if (!digits) return "";
+  const normalized = digits.replace(/^0+(?=\d)/, "");
+  const numeric = Number(normalized);
+  if (!Number.isFinite(numeric)) return "";
+  return currencyFormatter.format(Math.round(numeric));
+}
+
+/** Fiyat kutusundaki "250.000" gibi metni sayıya çevirir. */
+export function parsePriceInput(value: string | null | undefined): number {
+  const digits = extractDigits(value);
+  return digits ? Number(digits) || 0 : 0;
+}
+
 export function extractDigits(value: string | null | undefined): string {
   return (value ?? "").replace(/\D/g, "");
 }

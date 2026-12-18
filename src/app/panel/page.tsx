@@ -4,8 +4,6 @@ import { useSyncExternalStore } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
-  Beef,
-  ClipboardPlus,
   FileText,
   ListOrdered,
   MessageCircle,
@@ -71,33 +69,14 @@ export default function PanelDashboardPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-        <div>
-          <h1 className="text-2xl font-extrabold tracking-tight text-[#111915]">
-            {settings.business_name}
-          </h1>
-          <p className="mt-1 text-sm text-[#4E5D55]">
-            Kurbanlık doluluk durumu, kapora tahsilatı ve sıraya göre tahmini
-            kesim planı
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2.5">
-          <Link
-            href="/panel/satislar?yeni=1"
-            className="inline-flex items-center gap-2 rounded-xl bg-[#14532D] px-4 py-2.5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-[#0F3F22]"
-          >
-            <ClipboardPlus className="h-4 w-4" />
-            Yeni Satış / Kurban Ata
-          </Link>
-          <Link
-            href="/panel/kurbanliklar?yeni=1"
-            className="inline-flex items-center gap-2 rounded-xl border border-[#DCE3DF] bg-white px-4 py-2.5 text-sm font-semibold text-[#111915] transition-colors duration-150 hover:bg-[#EDF2EF]"
-          >
-            <Beef className="h-4 w-4 text-[#14532D]" />
-            Kurbanlık Ekle
-          </Link>
-        </div>
+      <div>
+        <h1 className="text-2xl font-extrabold tracking-tight text-[#111915]">
+          {settings.business_name}
+        </h1>
+        <p className="mt-1 text-sm text-[#4E5D55]">
+          Kurbanlık doluluk durumu, kapora tahsilatı ve sıraya göre tahmini kesim
+          planı
+        </p>
       </div>
 
       {pendingShareCount > 0 ? (

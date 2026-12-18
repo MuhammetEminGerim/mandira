@@ -9,7 +9,6 @@ import {
   Plus,
   Search,
   Trash2,
-  UserPlus,
   X,
 } from "lucide-react";
 import { usePanel } from "@/components/panel-context";
@@ -29,7 +28,6 @@ interface CustomerFormState {
   id: string | null;
   full_name: string;
   phone: string;
-  tc_no: string;
   notes: string;
 }
 
@@ -40,7 +38,6 @@ function emptyCustomerForm(): CustomerFormState {
     id: null,
     full_name: "",
     phone: "",
-    tc_no: "",
     notes: "",
   };
 }
@@ -131,8 +128,7 @@ export default function MusterilerPage() {
       if (!q) return true;
       return (
         customer.full_name.toLowerCase().includes(q) ||
-        customer.phone.includes(q) ||
-        (customer.tc_no ?? "").includes(q)
+        customer.phone.includes(q)
       );
     });
   }, [allRows, activeTab, search]);
@@ -163,7 +159,6 @@ export default function MusterilerPage() {
       id: c.id,
       full_name: c.full_name,
       phone: c.phone,
-      tc_no: c.tc_no ?? "",
       notes: c.notes ?? "",
     });
     setFormError(null);
@@ -182,7 +177,6 @@ export default function MusterilerPage() {
         body: JSON.stringify({
           full_name: form.full_name,
           phone: form.phone,
-          tc_no: form.tc_no || null,
           notes: form.notes || null,
         }),
       });
@@ -294,7 +288,7 @@ export default function MusterilerPage() {
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Ad soyad, telefon veya 11 haneli TC ara..."
+            placeholder="Ad soyad veya telefon ara..."
             className="w-full rounded-xl border border-[#C6D2CB] bg-white py-2 pl-9 pr-3 text-sm text-[#111915] placeholder:text-[#6B7A72] focus:border-[#14532D] focus:outline-none"
           />
         </div>
@@ -339,7 +333,7 @@ export default function MusterilerPage() {
               <thead className="border-b border-[#DCE3DF] bg-[#F6F8F7] text-[#4E5D55]">
                 <tr>
                   <th className="px-5 py-3 font-semibold">Müşteri</th>
-                  <th className="px-4 py-3 font-semibold">Telefon / TC</th>
+                  <th className="px-4 py-3 font-semibold">Telefon</th>
                   <th className="px-4 py-3 font-semibold">
                     Kurban / Hisse Kayıtları
                   </th>
@@ -386,9 +380,6 @@ export default function MusterilerPage() {
                           <Phone className="h-3.5 w-3.5 text-[#14532D]" />
                           {formatPhoneTR(customer.phone)}
                         </a>
-                        <div className="text-xs text-[#4E5D55]">
-                          TC: {customer.tc_no || "Girilmedi"}
-                        </div>
                       </td>
                       <td className="px-4 py-3.5">
                         {sales.length === 0 ? (
@@ -454,17 +445,6 @@ export default function MusterilerPage() {
                             >
                               <PieChart className="h-3.5 w-3.5" />
                               Hisse Ata
-                            </Link>
-                          ) : null}
-                          {kind !== "yok" ? (
-                            <Link
-                              href={`/panel/satislar?yeni=1&customerId=${
-                                customer.id
-                              }&tur=${kind === "hisse" ? "hisse" : "tam"}`}
-                              className="inline-flex items-center gap-1 rounded-lg bg-[#EDF2EF] px-2.5 py-1.5 text-xs font-semibold text-[#14532D] transition-colors duration-150 hover:bg-[#DCE7E0]"
-                            >
-                              <UserPlus className="h-3.5 w-3.5" />
-                              Yeni Satış
                             </Link>
                           ) : null}
                           <button
@@ -538,38 +518,18 @@ export default function MusterilerPage() {
                 />
               </div>
 
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label className="block text-sm font-medium text-[#111915]">
-                    Telefon Numarası *
-                  </label>
-                  <input
-                    required
-                    type="tel"
-                    value={form.phone}
-                    onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                    placeholder="05XX XXX XX XX"
-                    className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm tabular-nums focus:border-[#14532D] focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-[#111915]">
-                    TC Kimlik No (11 hane)
-                  </label>
-                  <input
-                    type="text"
-                    maxLength={11}
-                    value={form.tc_no}
-                    onChange={(e) =>
-                      setForm({
-                        ...form,
-                        tc_no: e.target.value.replace(/\D/g, "").slice(0, 11),
-                      })
-                    }
-                    placeholder="Durum sorgulama için"
-                    className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm tabular-nums focus:border-[#14532D] focus:outline-none"
-                  />
-                </div>
+              <div>
+                <label className="block text-sm font-medium text-[#111915]">
+                  Telefon Numarası *
+                </label>
+                <input
+                  required
+                  type="tel"
+                  value={form.phone}
+                  onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                  placeholder="05XX XXX XX XX"
+                  className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm tabular-nums focus:border-[#14532D] focus:outline-none"
+                />
               </div>
 
               <div>

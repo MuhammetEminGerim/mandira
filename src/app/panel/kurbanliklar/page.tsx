@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
   Camera,
-  Clock,
   Edit3,
   PieChart,
   Plus,
@@ -16,17 +15,8 @@ import {
   X,
 } from "lucide-react";
 import { usePanel } from "@/components/panel-context";
-import {
-  formatCurrency,
-  getDeliveryTypeTone,
-  SPECIES_LABELS,
-} from "@/lib/format";
+import { SPECIES_LABELS } from "@/lib/format";
 import { compressImageToDataUrl } from "@/lib/image-utils";
-import {
-  calculateEstimatedSlaughterTime,
-  DELIVERY_TYPE_LABELS,
-  DELIVERY_TYPE_SHORT,
-} from "@/lib/slaughter-schedule";
 import type {
   AnimalGender,
   AnimalSpecies,
@@ -36,6 +26,25 @@ import type {
 } from "@/types/mandira";
 
 type AnimalFilter = "tumu" | "bos" | "dolu" | "buyukbas" | "kucukbas";
+
+const BREED_OPTIONS: Record<AnimalSpecies, string[]> = {
+  buyukbas: [
+    "Simental",
+    "Angus",
+    "Akbaş",
+    "Holştayn",
+    "Mandafon",
+  ],
+  kucukbas: [
+    "Kıvırcık",
+    "Sakız",
+    "Akkaraman",
+    "Morkaraman",
+    "Dağlıç",
+    "İvesi",
+    "Merinos",
+  ],
+};
 
 interface AnimalFormState {
   id: string | null;
@@ -49,8 +58,6 @@ interface AnimalFormState {
   sale_mode: SaleMode;
   delivery_type: DeliveryType;
   total_shares: string;
-  total_price: string;
-  share_price: string;
   pen_no: string;
   slaughter_day: string;
   slaughter_order_no: string;
@@ -71,8 +78,6 @@ function emptyAnimalForm(): AnimalFormState {
     sale_mode: "hisseli",
     delivery_type: "kesim_ve_sokum",
     total_shares: "7",
-    total_price: "",
-    share_price: "",
     pen_no: "",
     slaughter_day: "1",
     slaughter_order_no: "",
@@ -117,23 +122,6 @@ function KurbanliklarContent() {
   const effectiveDeliveryType: DeliveryType =
     form.sale_mode === "hisseli" ? "kesim_ve_sokum" : form.delivery_type;
 
-  const previewTime = useMemo(() => {
-    const orderNum = form.slaughter_order_no
-      ? Number(form.slaughter_order_no)
-      : null;
-    if (effectiveDeliveryType === "canli_teslim") {
-      return "Canlı Teslim (Kesim sırasına girmez)";
-    }
-    if (!orderNum || orderNum <= 0) {
-      return "Kaydedildiğinde sıradaki numaraya göre otomatik hesaplanır";
-    }
-    return calculateEstimatedSlaughterTime({
-      orderNo: orderNum,
-      deliveryType: effectiveDeliveryType,
-      settings: snapshot?.settings,
-    });
-  }, [effectiveDeliveryType, form.slaughter_order_no, snapshot?.settings]);
-
   function openCreateModal() {
     setForm(emptyAnimalForm());
     setFormError(null);
@@ -155,8 +143,6 @@ function KurbanliklarContent() {
       sale_mode: animal.sale_mode,
       delivery_type: animal.delivery_type,
       total_shares: String(animal.total_shares),
-      total_price: String(animal.total_price),
-      share_price: String(animal.share_price),
       pen_no: animal.pen_no ?? "",
       slaughter_day: String(animal.slaughter_day),
       slaughter_order_no:
@@ -196,38 +182,6 @@ function KurbanliklarContent() {
     await refresh();
   }
 
-  function handleTotalPriceChange(val: string) {
-    const num = Number(val);
-    const shares =
-      form.sale_mode === "tekil"
-        ? 1
-        : Math.max(1, Number(form.total_shares) || 7);
-    setForm((prev) => ({
-      ...prev,
-      total_price: val,
-      share_price:
-        Number.isFinite(num) && num > 0
-          ? String(Math.round(num / shares))
-          : prev.share_price,
-    }));
-  }
-
-  function handleSharePriceChange(val: string) {
-    const num = Number(val);
-    const shares =
-      form.sale_mode === "tekil"
-        ? 1
-        : Math.max(1, Number(form.total_shares) || 7);
-    setForm((prev) => ({
-      ...prev,
-      share_price: val,
-      total_price:
-        Number.isFinite(num) && num > 0
-          ? String(Math.round(num * shares))
-          : prev.total_price,
-    }));
-  }
-
   async function handlePhotoSelected(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -264,8 +218,6 @@ function KurbanliklarContent() {
         delivery_type: effectiveDeliveryType,
         total_shares:
           form.sale_mode === "tekil" ? 1 : Number(form.total_shares) || 7,
-        total_price: Number(form.total_price) || 0,
-        share_price: Number(form.share_price) || 0,
         pen_no: form.pen_no || null,
         slaughter_day: Number(form.slaughter_day) || 1,
         slaughter_order_no:
@@ -308,8 +260,7 @@ function KurbanliklarContent() {
             Kurbanlık Kayıtları
           </h1>
           <p className="mt-1 text-sm text-[#4E5D55]">
-            Küpe no, fotoğraf, canlı ağırlık, hisse kapasitesi ve sıraya göre
-            tahmini kesim zamanı
+            Küpe no, fotoğraf, canlı ağırlık ve padok bilgileri
           </p>
         </div>
 
@@ -381,10 +332,6 @@ function KurbanliklarContent() {
             const pct = Math.round(
               (animal.sold_shares / animal.total_shares) * 100
             );
-            const cardSharePrice =
-              animal.sale_mode === "tekil"
-                ? animal.share_price
-                : animal.share_tier_price ?? animal.share_price;
             return (
               <article
                 key={animal.id}
@@ -417,16 +364,11 @@ function KurbanliklarContent() {
                           {animal.pen_no ? ` · ${animal.pen_no}` : ""}
                         </div>
                       </div>
-                      <span
-                        className={`shrink-0 rounded-lg border px-2 py-0.5 text-xs font-semibold ${getDeliveryTypeTone(animal.delivery_type)}`}
-                      >
-                        {DELIVERY_TYPE_SHORT[animal.delivery_type]}
-                      </span>
                     </div>
 
-                    <div className="mt-4 grid grid-cols-3 gap-2 border-y border-[#EDF2EF] py-3 text-sm tabular-nums">
+                    <div className="mt-4 grid grid-cols-2 gap-2 border-y border-[#EDF2EF] py-3 text-sm tabular-nums">
                       <div>
-                        <div className="text-xs text-[#4E5D55]">Canlı Kilo</div>
+                        <div className="text-xs text-[#4E5D55]">Canlı Ağırlık</div>
                         <div className="font-bold text-[#111915]">
                           {animal.live_weight_kg
                             ? `${animal.live_weight_kg} kg`
@@ -434,29 +376,19 @@ function KurbanliklarContent() {
                         </div>
                       </div>
                       <div>
-                        <div className="text-xs text-[#4E5D55]">Kesim Sırası</div>
-                        <div className="font-bold text-[#14532D]">
-                          {animal.delivery_type === "canli_teslim"
-                            ? "Kesimsiz"
-                            : `${animal.slaughter_day}. Gün #${animal.slaughter_order_no ?? "-"}`}
-                        </div>
-                      </div>
-                      <div>
-                        <div className="text-xs text-[#4E5D55]">
-                          {animal.sale_mode === "tekil"
-                            ? "Satış Fiyatı"
-                            : "Hisse Fiyatı"}
-                        </div>
-                        <div className="font-bold text-[#111915] tabular-nums">
-                          {formatCurrency(cardSharePrice)}
+                        <div className="text-xs text-[#4E5D55]">Padok / Bölme</div>
+                        <div className="font-bold text-[#111915]">
+                          {animal.pen_no || "-"}
                         </div>
                       </div>
                     </div>
 
-                    <div className="mt-2.5 flex items-center gap-1.5 text-xs font-medium text-[#4E5D55] tabular-nums">
-                      <Clock className="h-3.5 w-3.5 shrink-0 text-[#14532D]" />
-                      <span>{animal.computed_slaughter_time}</span>
-                    </div>
+                    {animal.notes ? (
+                      <div className="mt-3 rounded-lg bg-[#F6F8F7] px-3 py-2 text-xs text-[#4E5D55]">
+                        <span className="font-semibold text-[#111915]">Not:</span>{" "}
+                        {animal.notes}
+                      </div>
+                    ) : null}
 
                     <div className="mt-3">
                       <div className="flex items-center justify-between text-xs tabular-nums">
@@ -565,6 +497,79 @@ function KurbanliklarContent() {
                 </div>
               ) : null}
 
+              <div className="space-y-2.5">
+                <span className="text-sm font-semibold text-[#111915]">
+                  Satış Modeli
+                </span>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {(
+                    [
+                      {
+                        id: "tekil",
+                        title: "Tekil / Tam Kurban",
+                        desc: "Hayvanın tamamı tek müşteriye satılır.",
+                        icon: UserPlus,
+                      },
+                      {
+                        id: "hisseli",
+                        title: "Hisseli Kurban",
+                        desc: "Hayvan 2-7 hisseye bölünür, müşterilere dağıtılır.",
+                        icon: PieChart,
+                      },
+                    ] as const
+                  ).map((opt) => {
+                    const checked = form.sale_mode === opt.id;
+                    const Icon = opt.icon;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        aria-pressed={checked}
+                        onClick={() =>
+                          setForm((prev) => ({
+                            ...prev,
+                            sale_mode: opt.id,
+                            delivery_type:
+                              opt.id === "hisseli"
+                                ? "kesim_ve_sokum"
+                                : prev.delivery_type,
+                            total_shares:
+                              opt.id === "tekil"
+                                ? "1"
+                                : prev.sale_mode === "hisseli"
+                                  ? prev.total_shares
+                                  : "7",
+                          }))
+                        }
+                        className={`flex items-start gap-3 rounded-2xl border-2 p-4 text-left transition-colors duration-150 ${
+                          checked
+                            ? "border-[#14532D] bg-[#ECFDF3] ring-2 ring-[#BBF7D0]"
+                            : "border-[#DCE3DF] bg-white hover:border-[#B7C7BE] hover:bg-[#F6F8F7]"
+                        }`}
+                      >
+                        <span
+                          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
+                            checked
+                              ? "bg-[#14532D] text-white"
+                              : "bg-[#EDF2EF] text-[#14532D]"
+                          }`}
+                        >
+                          <Icon className="h-5 w-5" />
+                        </span>
+                        <span className="min-w-0">
+                          <span className="block text-base font-extrabold text-[#111915]">
+                            {opt.title}
+                          </span>
+                          <span className="mt-0.5 block text-xs leading-snug text-[#4E5D55]">
+                            {opt.desc}
+                          </span>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               <div className="rounded-xl border border-[#DCE3DF] bg-[#F6F8F7] p-4">
                 <div className="text-sm font-semibold text-[#111915]">
                   Kurban Fotoğrafı (PDF belgede görünür)
@@ -625,14 +630,25 @@ function KurbanliklarContent() {
                   <label className="block text-sm font-medium text-[#111915]">
                     Irk / Cins *
                   </label>
-                  <input
+                  <select
                     required
-                    type="text"
                     value={form.breed}
-                    onChange={(e) => setForm({ ...form, breed: e.target.value })}
-                    placeholder="Simental Tosun, Angus, Kıvırcık Koç..."
-                    className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm focus:border-[#14532D] focus:outline-none"
-                  />
+                    onChange={(e) =>
+                      setForm({ ...form, breed: e.target.value })
+                    }
+                    className="mt-1 w-full rounded-xl border border-[#C6D2CB] bg-white px-3 py-2 text-sm focus:border-[#14532D] focus:outline-none"
+                  >
+                    <option value="">Irk / cins seçin...</option>
+                    {BREED_OPTIONS[form.species].map((breed) => (
+                      <option key={breed} value={breed}>
+                        {breed}
+                      </option>
+                    ))}
+                    {form.breed &&
+                    !BREED_OPTIONS[form.species].includes(form.breed) ? (
+                      <option value={form.breed}>{form.breed}</option>
+                    ) : null}
+                  </select>
                 </div>
 
                 <div>
@@ -646,6 +662,10 @@ function KurbanliklarContent() {
                       setForm((prev) => ({
                         ...prev,
                         species: nextSpecies,
+                        breed:
+                          BREED_OPTIONS[nextSpecies].includes(prev.breed)
+                            ? prev.breed
+                            : "",
                         sale_mode:
                           nextSpecies === "kucukbas" ? "tekil" : prev.sale_mode,
                         total_shares:
@@ -657,69 +677,6 @@ function KurbanliklarContent() {
                     <option value="buyukbas">Büyükbaş</option>
                     <option value="kucukbas">Küçükbaş</option>
                   </select>
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-[#111915]">
-                    Satış Modeli
-                  </label>
-                  <select
-                    value={form.sale_mode}
-                    onChange={(e) => {
-                      const mode = e.target.value as SaleMode;
-                      const shares = mode === "tekil" ? 1 : 7;
-                      const total = Number(form.total_price) || 0;
-                      setForm((prev) => ({
-                        ...prev,
-                        sale_mode: mode,
-                        delivery_type:
-                          mode === "hisseli"
-                            ? "kesim_ve_sokum"
-                            : prev.delivery_type,
-                        total_shares: String(shares),
-                        share_price:
-                          total > 0
-                            ? String(Math.round(total / shares))
-                            : prev.share_price,
-                      }));
-                    }}
-                    className="mt-1 w-full rounded-xl border border-[#C6D2CB] bg-white px-3 py-2 text-sm focus:border-[#14532D] focus:outline-none"
-                  >
-                    <option value="hisseli">Hisseli Satış (2-7 Hisse)</option>
-                    <option value="tekil">Tekil / Bütün Satış (1 Müşteri)</option>
-                  </select>
-                </div>
-
-                <div className="sm:col-span-2">
-                  <label className="block text-sm font-medium text-[#111915]">
-                    Hizmet / Teslim Şekli
-                  </label>
-                  {form.sale_mode === "hisseli" ? (
-                    <div className="mt-1 rounded-xl border border-[#BBF7D0] bg-[#ECFDF3] px-3.5 py-2.5 text-sm font-semibold text-[#14532D]">
-                      Kesim ve Söküm Dahil (Hisseli kurbanlarda otomatik uygulanır)
-                    </div>
-                  ) : (
-                    <select
-                      value={form.delivery_type}
-                      onChange={(e) =>
-                        setForm({
-                          ...form,
-                          delivery_type: e.target.value as DeliveryType,
-                        })
-                      }
-                      className="mt-1 w-full rounded-xl border border-[#C6D2CB] bg-white px-3 py-2 text-sm focus:border-[#14532D] focus:outline-none"
-                    >
-                      <option value="kesim_ve_sokum">
-                        {DELIVERY_TYPE_LABELS.kesim_ve_sokum} (Varsayılan)
-                      </option>
-                      <option value="sadece_kesim">
-                        {DELIVERY_TYPE_LABELS.sadece_kesim}
-                      </option>
-                      <option value="canli_teslim">
-                        {DELIVERY_TYPE_LABELS.canli_teslim}
-                      </option>
-                    </select>
-                  )}
                 </div>
 
                 {form.sale_mode === "hisseli" ? (
@@ -737,51 +694,15 @@ function KurbanliklarContent() {
                           7,
                           Math.max(2, Number(e.target.value) || 7)
                         );
-                        const total = Number(form.total_price) || 0;
                         setForm((prev) => ({
                           ...prev,
                           total_shares: String(shares),
-                          share_price:
-                            total > 0
-                              ? String(Math.round(total / shares))
-                              : prev.share_price,
                         }));
                       }}
                       className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm tabular-nums focus:border-[#14532D] focus:outline-none"
                     />
                   </div>
                 ) : null}
-
-                <div>
-                  <label className="block text-sm font-medium text-[#111915]">
-                    Toplam Kurban Fiyatı (₺) *
-                  </label>
-                  <input
-                    required
-                    type="number"
-                    min={0}
-                    value={form.total_price}
-                    onChange={(e) => handleTotalPriceChange(e.target.value)}
-                    placeholder="Örn. 196000"
-                    className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm tabular-nums focus:border-[#14532D] focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-[#111915]">
-                    {form.sale_mode === "tekil"
-                      ? "Birim Satış Fiyatı (₺)"
-                      : "1 Hisse Fiyatı (₺)"}
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    value={form.share_price}
-                    onChange={(e) => handleSharePriceChange(e.target.value)}
-                    placeholder="Otomatik hesaplanır"
-                    className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm tabular-nums focus:border-[#14532D] focus:outline-none"
-                  />
-                </div>
 
                 <div>
                   <label className="block text-sm font-medium text-[#111915]">
@@ -801,63 +722,6 @@ function KurbanliklarContent() {
 
                 <div>
                   <label className="block text-sm font-medium text-[#111915]">
-                    Tahmini Karkas Et (kg)
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    value={form.estimated_meat_kg}
-                    onChange={(e) =>
-                      setForm({ ...form, estimated_meat_kg: e.target.value })
-                    }
-                    placeholder="Örn. 375"
-                    className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm tabular-nums focus:border-[#14532D] focus:outline-none"
-                  />
-                </div>
-
-                {effectiveDeliveryType !== "canli_teslim" ? (
-                  <>
-                    <div>
-                      <label className="block text-sm font-medium text-[#111915]">
-                        Kesim Günü
-                      </label>
-                      <select
-                        value={form.slaughter_day}
-                        onChange={(e) =>
-                          setForm({ ...form, slaughter_day: e.target.value })
-                        }
-                        className="mt-1 w-full rounded-xl border border-[#C6D2CB] bg-white px-3 py-2 text-sm focus:border-[#14532D] focus:outline-none"
-                      >
-                        <option value="1">Bayram 1. Gün</option>
-                        <option value="2">Bayram 2. Gün</option>
-                        <option value="3">Bayram 3. Gün</option>
-                        <option value="4">Bayram 4. Gün</option>
-                      </select>
-                    </div>
-
-                    <div>
-                      <label className="block text-sm font-medium text-[#111915]">
-                        Kesim Sıra No (boşsa sıradaki verilir)
-                      </label>
-                      <input
-                        type="number"
-                        min={1}
-                        value={form.slaughter_order_no}
-                        onChange={(e) =>
-                          setForm({
-                            ...form,
-                            slaughter_order_no: e.target.value,
-                          })
-                        }
-                        placeholder="Otomatik"
-                        className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm tabular-nums focus:border-[#14532D] focus:outline-none"
-                      />
-                    </div>
-                  </>
-                ) : null}
-
-                <div>
-                  <label className="block text-sm font-medium text-[#111915]">
                     Padok / Bölme No
                   </label>
                   <input
@@ -869,17 +733,6 @@ function KurbanliklarContent() {
                     placeholder="Örn. Padok A-3"
                     className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm focus:border-[#14532D] focus:outline-none"
                   />
-                </div>
-
-                <div className="flex items-end">
-                  <div className="w-full rounded-xl border border-[#DCE3DF] bg-[#F6F8F7] px-3 py-2 text-xs">
-                    <div className="text-[#4E5D55]">
-                      Otomatik Tahmini Kesim Zamanı
-                    </div>
-                    <div className="mt-0.5 font-bold text-[#14532D] tabular-nums">
-                      {previewTime}
-                    </div>
-                  </div>
                 </div>
               </div>
 

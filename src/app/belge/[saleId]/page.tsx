@@ -452,12 +452,6 @@ export default function BelgePage() {
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-[10px] text-[#4E5D55]">TC Kimlik No</dt>
-                  <dd className="text-sm font-semibold leading-tight text-[#111915] tabular-nums">
-                    {sale.customer.tc_no || "-"}
-                  </dd>
-                </div>
-                <div>
                   <dt className="text-[10px] text-[#4E5D55]">
                     Hizmet / Teslim Şekli
                   </dt>
@@ -582,25 +576,6 @@ export default function BelgePage() {
                   </dt>
                   <dd className="text-sm font-bold leading-tight text-[#14532D]">
                     {shareText}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-[10px] text-[#4E5D55]">Canlı Ağırlık</dt>
-                  <dd className="text-sm font-semibold leading-tight text-[#111915]">
-                    {sale.animal?.live_weight_kg
-                      ? `${sale.animal.live_weight_kg} kg`
-                      : "-"}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-[10px] text-[#4E5D55]">
-                    Tahmini Karkas / Padok
-                  </dt>
-                  <dd className="text-sm font-semibold leading-tight text-[#111915]">
-                    {sale.animal?.estimated_meat_kg
-                      ? `${sale.animal.estimated_meat_kg} kg`
-                      : "-"}
-                    {sale.animal?.pen_no ? ` · ${sale.animal.pen_no}` : ""}
                   </dd>
                 </div>
               </dl>
@@ -748,7 +723,7 @@ export default function BelgePage() {
                 )}
                 <div className="mt-1.5 flex justify-between border-t border-[#EDF2EF] pt-1 text-[10px] text-[#4E5D55] tabular-nums">
                   <span>Belge: {sale.sale_code}</span>
-                  <span>TC: {sale.customer.tc_no || "-"}</span>
+
                 </div>
               </div>
             </div>
