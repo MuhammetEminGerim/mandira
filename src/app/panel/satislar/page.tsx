@@ -712,7 +712,61 @@ function SatislarContent() {
             Bu filtrede satış kaydı bulunmuyor.
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <>
+          <div className="divide-y divide-[#EDF2EF] md:hidden">
+            {filteredSales.map((sale) => {
+              const waHref = buildCustomerWhatsAppLink({
+                phone: sale.customer.phone,
+                businessName: snapshot?.settings.business_name || "Mandıra",
+                customerName: sale.customer.full_name,
+                saleCode: sale.sale_code,
+                earTagNo: sale.animal?.ear_tag_no ?? null,
+                shareLabel: getSaleShareLabel(sale),
+                deliveryType: sale.delivery_type,
+                slaughterDay: sale.animal?.slaughter_day ?? null,
+                slaughterOrderNo: sale.animal?.slaughter_order_no ?? null,
+                computedSlaughterTime: sale.computed_slaughter_time,
+                agreedPrice: sale.agreed_price,
+                paidAmount: sale.paid_amount,
+                remainingAmount: sale.remaining_amount,
+                baseUrl,
+              });
+              return (
+                <article key={sale.id} className="p-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="truncate font-bold text-[#111915]">{sale.customer.full_name}</div>
+                      <div className="mt-0.5 text-xs text-[#4E5D55] tabular-nums">{sale.sale_code} · {formatPhoneTR(sale.customer.phone)}</div>
+                    </div>
+                    <strong className="shrink-0 text-sm tabular-nums text-[#111915]">{formatCurrency(sale.agreed_price)}</strong>
+                  </div>
+                  <div className="mt-3 rounded-xl border border-[#EDF2EF] bg-[#FAFBFA] p-3 text-xs">
+                    <div className="font-semibold text-[#111915]">{sale.animal ? `Küpe ${sale.animal.ear_tag_no} · ${getSaleShareLabel(sale)}` : getSaleShareLabel(sale)}</div>
+                    <div className="mt-1.5 text-[#4E5D55]">
+                      {!sale.animal ? "Atama yapılınca belli olacak" : sale.delivery_type === "canli_teslim" ? "Canlı Teslim (Kesimsiz)" : `${sale.animal.slaughter_day}. Gün · Sıra #${sale.animal.slaughter_order_no ?? "-"} · ${sale.computed_slaughter_time}`}
+                    </div>
+                  </div>
+                  <div className="mt-3 grid grid-cols-2 gap-2">
+                    {sale.sale_type === "hisse" && sale.sale_status !== "iptal" && !sale.animal_id ? (
+                      <Link href={`/panel/hisse-atama?saleId=${encodeURIComponent(sale.id)}`} className="col-span-2 inline-flex items-center justify-center gap-1.5 rounded-lg bg-amber-600 px-3 py-2 text-xs font-semibold text-white">
+                        <PieChart className="h-3.5 w-3.5" />Hisse Ata
+                      </Link>
+                    ) : null}
+                    <Link href={`/belge/${sale.id}`} className="inline-flex items-center justify-center gap-1 rounded-lg bg-[#14532D] px-3 py-2 text-xs font-semibold text-white">
+                      <FileText className="h-3.5 w-3.5" />PDF Belge
+                    </Link>
+                    <a href={waHref} target="_blank" rel="noreferrer" className="inline-flex items-center justify-center gap-1 rounded-lg border border-[#BBF7D0] bg-[#ECFDF3] px-3 py-2 text-xs font-semibold text-[#14532D]">
+                      <MessageCircle className="h-3.5 w-3.5" />WhatsApp
+                    </a>
+                    <button type="button" onClick={() => openEditSale(sale)} className="col-span-2 inline-flex items-center justify-center gap-1 rounded-lg border border-[#DCE3DF] bg-white px-3 py-2 text-xs font-semibold text-[#111915]">
+                      <Edit3 className="h-3.5 w-3.5" />Düzenle
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+          <div className="hidden overflow-x-auto md:block">
             <table className="w-full min-w-[860px] text-left text-sm">
               <thead className="border-b border-[#DCE3DF] bg-[#F6F8F7] text-[#4E5D55]">
                 <tr>
@@ -876,6 +930,7 @@ function SatislarContent() {
               </tbody>
             </table>
           </div>
+          </>
         )}
       </div>
 

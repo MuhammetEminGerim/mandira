@@ -53,17 +53,17 @@ function PanelShell({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <div className="min-h-screen bg-[#F6F8F7] pb-20 text-[#111915] md:pb-8">
+    <div className="min-h-screen bg-[#F6F8F7] pb-24 text-[#111915] md:pb-8">
       <header className="sticky top-0 z-30 border-b border-[#DCE3DF] bg-white/95 backdrop-blur-sm">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6">
+        <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-2 px-3 sm:h-16 sm:px-6">
           <Link href="/panel" className="flex shrink-0 items-center gap-2.5">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={snapshot?.settings.logo_url || "/farm-logo-default.svg"}
               alt="Mandıra Logo"
-              className="h-9 w-9 shrink-0 rounded-lg border border-[#DCE3DF] bg-white object-contain"
+              className="h-8 w-8 shrink-0 rounded-lg border border-[#DCE3DF] bg-white object-contain sm:h-9 sm:w-9"
             />
-            <span className="whitespace-nowrap text-base font-extrabold tracking-tight text-[#111915] sm:text-lg">
+            <span className="whitespace-nowrap text-sm font-extrabold tracking-tight text-[#111915] sm:text-lg">
               Mandıra Panel
             </span>
           </Link>
@@ -96,7 +96,7 @@ function PanelShell({ children }: { children: React.ReactNode }) {
 
             <Link
               href="/sorgula"
-              className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#DCE3DF] bg-white px-2.5 text-sm font-medium text-[#111915] transition-colors duration-150 hover:bg-[#EDF2EF] 2xl:px-3"
+              className="hidden h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#DCE3DF] bg-white px-2.5 text-sm font-medium text-[#111915] transition-colors duration-150 hover:bg-[#EDF2EF] sm:inline-flex 2xl:px-3"
               title="Müşteri Sorgulama Ekranı"
             >
               <ExternalLink className="h-4 w-4 shrink-0 text-[#14532D]" />
@@ -116,7 +116,7 @@ function PanelShell({ children }: { children: React.ReactNode }) {
         </div>
 
         <nav
-          className="mx-auto flex max-w-7xl items-center gap-1 overflow-x-auto border-t border-[#EDF2EF] px-4 py-2 [scrollbar-width:none] sm:px-6 [&::-webkit-scrollbar]:hidden"
+          className="mx-auto hidden max-w-7xl items-center gap-1 overflow-x-auto border-t border-[#EDF2EF] px-4 py-2 [scrollbar-width:none] sm:px-6 md:flex [&::-webkit-scrollbar]:hidden"
           aria-label="Panel menüsü"
         >
           {NAV_ITEMS.map((item) => {
@@ -152,9 +152,9 @@ function PanelShell({ children }: { children: React.ReactNode }) {
         </nav>
       </header>
 
-      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
+      <main className="mx-auto max-w-7xl px-3 py-4 sm:px-6 sm:py-6">
         {snapshot ? (
-          <div className="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#DCE3DF] bg-white px-4 py-2.5 text-sm text-[#4E5D55]">
+          <div className="mb-4 hidden flex-wrap items-center justify-between gap-2 rounded-xl border border-[#DCE3DF] bg-white px-4 py-2.5 text-sm text-[#4E5D55] sm:flex">
             <span className="tabular-nums font-medium text-[#111915]">
               Kayıt yapan: {user?.display_name ?? "-"}
             </span>
@@ -165,7 +165,7 @@ function PanelShell({ children }: { children: React.ReactNode }) {
       </main>
 
       <nav
-        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-[#DCE3DF] bg-white md:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-[#DCE3DF] bg-white pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_18px_rgba(17,25,21,0.06)] md:hidden"
         aria-label="Mobil alt menü"
       >
         {MOBILE_NAV_ITEMS.map((item) => {
@@ -177,7 +177,7 @@ function PanelShell({ children }: { children: React.ReactNode }) {
             <Link
               key={item.href}
               href={item.href}
-              className={`flex flex-col items-center justify-center gap-1 py-2.5 text-xs font-semibold transition-colors duration-150 ${
+              className={`flex min-h-[58px] flex-col items-center justify-center gap-1 px-1 py-2 text-[11px] font-semibold transition-colors duration-150 sm:text-xs ${
                 active ? "text-[#14532D]" : "text-[#4E5D55]"
               }`}
             >

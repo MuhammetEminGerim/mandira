@@ -134,7 +134,36 @@ export default function KesimSirasiPage() {
             Bayramın {selectedDay}. günü için kesim sırasına alınmış kurban yok.
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <>
+          <div className="divide-y divide-[#EDF2EF] md:hidden">
+            {dayRows.map(({ animal, sales, remaining }) => (
+              <article key={animal.id} className="p-4">
+                <div className="flex items-start justify-between gap-3">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#14532D] text-sm font-extrabold text-white tabular-nums">
+                    {animal.slaughter_order_no ?? "–"}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="font-bold text-[#111915] tabular-nums">{animal.ear_tag_no}</div>
+                    <div className="text-xs text-[#4E5D55]">{animal.breed}</div>
+                  </div>
+                  <span className="shrink-0 text-xs font-bold text-[#14532D] tabular-nums">{animal.computed_slaughter_time}</span>
+                </div>
+                <div className="mt-3 space-y-1.5 rounded-xl border border-[#EDF2EF] bg-[#FAFBFA] p-3">
+                  {sales.length === 0 ? <div className="text-xs text-[#6B7A72]">Atanmadı</div> : sales.map((s) => (
+                    <Link key={s.id} href={`/belge/${s.id}`} className="block text-sm font-semibold text-[#111915]">
+                      {s.customer.full_name}
+                      <span className="ml-1 text-xs font-normal text-[#6B7A72] tabular-nums">{formatPhoneTR(s.customer.phone)}{animal.sale_mode === "hisseli" ? ` · ${s.share_count} hisse` : ""}</span>
+                    </Link>
+                  ))}
+                </div>
+                <div className="mt-3 flex items-center justify-between border-t border-[#EDF2EF] pt-3 text-xs">
+                  <span className="text-[#4E5D55]">Hisse: {animal.sale_mode === "tekil" ? "Tam" : `${animal.sold_shares}/${animal.total_shares}`}</span>
+                  <strong className={`tabular-nums ${remaining > 0 ? "text-[#B91C1C]" : "text-[#15803D]"}`}>{sales.length === 0 ? "–" : remaining > 0 ? formatCurrency(remaining) : "Ödendi"}</strong>
+                </div>
+              </article>
+            ))}
+          </div>
+          <div className="hidden overflow-x-auto md:block">
             <table className="w-full min-w-[860px] border-collapse text-left text-sm">
               <thead className="bg-[#F6F8F7] text-xs uppercase tracking-wide text-[#4E5D55]">
                 <tr className="border-b border-[#DCE3DF]">
@@ -226,6 +255,7 @@ export default function KesimSirasiPage() {
               </tbody>
             </table>
           </div>
+          </>
         )}
       </div>
 
@@ -240,7 +270,29 @@ export default function KesimSirasiPage() {
             </p>
           </div>
           <div className="overflow-hidden rounded-2xl border border-amber-200 bg-white">
-            <div className="overflow-x-auto">
+            <div className="divide-y divide-[#EDF2EF] md:hidden">
+              {liveRows.map(({ animal, sales, remaining }) => (
+                <article key={animal.id} className="p-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <div className="font-bold text-[#111915] tabular-nums">{animal.ear_tag_no}</div>
+                      <div className="text-xs text-[#4E5D55]">{animal.breed}</div>
+                    </div>
+                    <strong className={`text-sm tabular-nums ${remaining > 0 ? "text-[#B91C1C]" : "text-[#15803D]"}`}>{sales.length === 0 ? "–" : remaining > 0 ? formatCurrency(remaining) : "Ödendi"}</strong>
+                  </div>
+                  <div className="mt-3 space-y-2 rounded-xl border border-[#EDF2EF] bg-[#FAFBFA] p-3">
+                    {sales.length === 0 ? <div className="text-xs text-[#6B7A72]">Atanmadı</div> : sales.map((s) => (
+                      <Link key={s.id} href={`/belge/${s.id}`} className="block text-sm font-semibold text-[#111915]">
+                        {s.customer.full_name}
+                        <span className="ml-1 text-xs font-normal text-[#6B7A72]">{formatPhoneTR(s.customer.phone)}</span>
+                      </Link>
+                    ))}
+                    <div className="text-xs text-[#4E5D55]">{sales[0]?.customer.address || "Adres girilmedi"}</div>
+                  </div>
+                </article>
+              ))}
+            </div>
+            <div className="hidden overflow-x-auto md:block">
               <table className="w-full min-w-[640px] text-left text-sm">
                 <thead className="bg-amber-50 text-xs uppercase tracking-wide text-amber-900">
                   <tr className="border-b border-amber-200">

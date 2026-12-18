@@ -254,9 +254,9 @@ function KurbanliklarContent() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight text-[#111915]">
+          <h1 className="text-xl font-extrabold tracking-tight text-[#111915] sm:text-2xl">
             Kurbanlık Kayıtları
           </h1>
           <p className="mt-1 text-sm text-[#4E5D55]">
@@ -267,16 +267,16 @@ function KurbanliklarContent() {
         <button
           type="button"
           onClick={openCreateModal}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#14532D] px-4 py-2.5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-[#0F3F22]"
+          className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#14532D] px-4 py-3 text-sm font-semibold text-white transition-colors duration-150 hover:bg-[#0F3F22] sm:w-auto sm:py-2.5"
         >
           <Plus className="h-4 w-4" />
           Yeni Kurbanlık Ekle
         </button>
       </div>
 
-      <div className="flex flex-col justify-between gap-3 rounded-2xl border border-[#DCE3DF] bg-white p-4 md:flex-row md:items-center">
+      <div className="flex flex-col justify-between gap-3 rounded-2xl border border-[#DCE3DF] bg-white p-3 sm:p-4 md:flex-row md:items-center">
         <div
-          className="inline-flex flex-wrap rounded-xl bg-[#EDF2EF] p-1"
+          className="grid w-full grid-cols-2 gap-1 rounded-xl bg-[#EDF2EF] p-1 sm:inline-flex sm:w-auto sm:grid-cols-none sm:flex-wrap"
           role="tablist"
           aria-label="Kurbanlık filtresi"
         >
@@ -295,7 +295,7 @@ function KurbanliklarContent() {
               role="tab"
               aria-selected={filter === tab.id}
               onClick={() => setFilter(tab.id)}
-              className={`rounded-lg px-3 py-1.5 text-sm font-medium transition-colors duration-150 ${
+              className={`min-w-0 rounded-lg px-2 py-2 text-xs font-medium transition-colors duration-150 sm:px-3 sm:py-1.5 sm:text-sm ${
                 filter === tab.id
                   ? "bg-white font-semibold text-[#111915] shadow-xs"
                   : "text-[#4E5D55] hover:text-[#111915]"
@@ -327,7 +327,7 @@ function KurbanliklarContent() {
           Filtreye uyan kurbanlık kaydı bulunamadı.
         </div>
       ) : (
-        <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 sm:gap-5 md:grid-cols-2 xl:grid-cols-3">
           {filteredAnimals.map((animal) => {
             const pct = Math.round(
               (animal.sold_shares / animal.total_shares) * 100
@@ -335,15 +335,15 @@ function KurbanliklarContent() {
             return (
               <article
                 key={animal.id}
-                className="flex flex-col overflow-hidden rounded-2xl border border-[#DCE3DF] bg-white"
+                className="flex min-w-0 flex-col overflow-hidden rounded-2xl border border-[#DCE3DF] bg-white"
               >
-                <div className="aspect-[16/10] w-full bg-[#EDF2EF]">
+                <div className="h-44 w-full bg-[#EDF2EF] sm:h-48 md:h-44">
                   {animal.photo_url ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
                       src={animal.photo_url}
                       alt={animal.ear_tag_no}
-                      className="h-full w-full object-cover"
+                      className="h-full w-full object-contain object-center p-1"
                     />
                   ) : (
                     <div className="flex h-full items-center justify-center text-sm text-[#4E5D55]">
@@ -352,7 +352,7 @@ function KurbanliklarContent() {
                   )}
                 </div>
 
-                <div className="flex flex-1 flex-col justify-between p-5">
+                <div className="flex flex-1 flex-col justify-between p-4 sm:p-5">
                   <div>
                     <div className="flex items-start justify-between gap-2">
                       <div>
@@ -414,7 +414,7 @@ function KurbanliklarContent() {
                     </div>
                   </div>
 
-                  <div className="mt-5 flex items-center gap-2 border-t border-[#EDF2EF] pt-4">
+                  <div className="mt-4 grid grid-cols-[minmax(0,1fr)_44px_44px] items-center gap-2 border-t border-[#EDF2EF] pt-3 sm:mt-5 sm:flex sm:pt-4">
                     {animal.available_shares > 0 ? (
                       animal.sale_mode === "hisseli" ? (
                         <Link
@@ -447,10 +447,10 @@ function KurbanliklarContent() {
                     <button
                       type="button"
                       onClick={() => openEditModal(animal)}
-                      className="inline-flex items-center justify-center gap-1 rounded-xl border border-[#DCE3DF] bg-white px-3 py-2 text-sm font-semibold text-[#111915] transition-colors duration-150 hover:bg-[#EDF2EF]"
+                      className="inline-flex h-11 items-center justify-center gap-1 rounded-xl border border-[#DCE3DF] bg-white px-2 text-sm font-semibold text-[#111915] transition-colors duration-150 hover:bg-[#EDF2EF] sm:h-auto sm:px-3"
                     >
                       <Edit3 className="h-4 w-4" />
-                      Düzenle
+                      <span className="hidden sm:inline">Düzenle</span>
                     </button>
 
                     <button
@@ -458,7 +458,7 @@ function KurbanliklarContent() {
                       onClick={() => handleDeleteAnimal(animal)}
                       title="Kurbanlığı sil"
                       aria-label={`Küpe ${animal.ear_tag_no} kurbanlığını sil`}
-                      className="inline-flex items-center justify-center rounded-xl border border-[#DCE3DF] bg-white px-2.5 py-2 text-red-700 transition-colors duration-150 hover:border-red-200 hover:bg-red-50"
+                      className="inline-flex h-11 items-center justify-center rounded-xl border border-[#DCE3DF] bg-white px-2.5 text-red-700 transition-colors duration-150 hover:border-red-200 hover:bg-red-50 sm:h-auto sm:py-2"
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
@@ -472,11 +472,11 @@ function KurbanliklarContent() {
 
       {modalOpen ? (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/45 p-0 sm:items-center sm:p-4"
           role="dialog"
           aria-modal="true"
         >
-          <div className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-[#DCE3DF] bg-white p-6 shadow-xl">
+          <div className="max-h-[94vh] w-full max-w-2xl overflow-y-auto rounded-t-2xl border border-[#DCE3DF] bg-white p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-xl sm:max-h-[92vh] sm:rounded-2xl sm:p-6">
             <div className="flex items-center justify-between border-b border-[#DCE3DF] pb-4">
               <h2 className="text-lg font-extrabold text-[#111915]">
                 {form.id ? "Kurbanlık Bilgilerini Düzenle" : "Yeni Kurbanlık Kaydı"}
@@ -490,7 +490,7 @@ function KurbanliklarContent() {
               </button>
             </div>
 
-            <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+            <form onSubmit={handleSubmit} className="mt-4 space-y-4 sm:mt-5">
               {formError ? (
                 <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm font-medium text-red-800">
                   {formError}
@@ -541,7 +541,7 @@ function KurbanliklarContent() {
                                   : "7",
                           }))
                         }
-                        className={`flex items-start gap-3 rounded-2xl border-2 p-4 text-left transition-colors duration-150 ${
+                        className={`flex items-start gap-2.5 rounded-2xl border-2 p-3 text-left transition-colors duration-150 sm:gap-3 sm:p-4 ${
                           checked
                             ? "border-[#14532D] bg-[#ECFDF3] ring-2 ring-[#BBF7D0]"
                             : "border-[#DCE3DF] bg-white hover:border-[#B7C7BE] hover:bg-[#F6F8F7]"
@@ -583,7 +583,7 @@ function KurbanliklarContent() {
                       className="h-24 w-32 rounded-lg border border-[#DCE3DF] object-cover"
                     />
                   ) : null}
-                  <div className="flex flex-wrap gap-2">
+                  <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap">
                     <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#14532D] px-3.5 py-2 text-sm font-semibold text-white transition-colors duration-150 hover:bg-[#0F3F22]">
                       <Camera className="h-4 w-4" />
                       {photoBusy ? "Sıkıştırılıyor..." : "Kamerayla Çek"}
