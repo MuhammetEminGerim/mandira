@@ -47,6 +47,7 @@ import {
 } from "@/lib/slaughter-schedule";
 import type {
   DeliveryType,
+  PaymentMethod,
   SaleWithDetails,
 } from "@/types/mandira";
 
@@ -135,7 +136,8 @@ function SatislarContent() {
       ? formatPriceInput(animal.share_price)
       : "";
   });
-
+  const [depositAmount, setDepositAmount] = useState("");
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("nakit");
 
   const [saleNotes, setSaleNotes] = useState("");
   const [customerSignature, setCustomerSignature] = useState<string | null>(
@@ -385,6 +387,8 @@ function SatislarContent() {
     setCreatedAppended(false);
     setSaleError(null);
     setAgreedPrice("");
+    setDepositAmount("");
+    setPaymentMethod("nakit");
 
     setSelectedAnimalId("");
     setShareTierPrice(null);
@@ -412,7 +416,7 @@ function SatislarContent() {
 
     try {
       const total = effectiveAgreedPrice;
-      const deposit = 0;
+      const deposit = Math.max(0, parsePriceInput(depositAmount));
 
       const payload: Record<string, unknown> =
         saleType === "hisse"
@@ -430,6 +434,7 @@ function SatislarContent() {
       Object.assign(payload, {
         agreed_price: total,
         deposit_amount: deposit,
+        payment_method: paymentMethod,
         customer_signature: customerSignature,
         notes: saleNotes || null,
       });
@@ -1452,14 +1457,28 @@ function SatislarContent() {
                       ) : null}
 
                       {selectedAnimal ? (
-                        <div className="flex items-center justify-between gap-2 rounded-xl border border-[#DCE3DF] bg-[#F6F8F7] px-3.5 py-2.5 text-xs tabular-nums">
-                          <span className="inline-flex items-center gap-1.5 text-[#4E5D55]">
-                            <Clock className="h-3.5 w-3.5 text-[#14532D]" />
-                            Belgeye yazılacak tahmini kesim zamanı:
-                          </span>
-                          <strong className="font-bold text-[#14532D]">
-                            {estimatedTimePreview}
-                          </strong>
+                        <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-xs tabular-nums">
+                          <div className="flex items-center gap-1.5 font-bold text-amber-950">
+                            <Clock className="h-3.5 w-3.5" />
+                            Müşteriyle teyit edilecek kesim planı
+                          </div>
+                          {effectiveDeliveryType === "canli_teslim" ? (
+                            <div className="mt-1.5 font-semibold text-amber-900">
+                              Canlı teslim · Kesim sırası yok
+                            </div>
+                          ) : (
+                            <div className="mt-1.5 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                              <strong className="text-sm text-[#111915]">
+                                Bayram {selectedAnimal.slaughter_day}. Gün · Sıra #{selectedAnimal.slaughter_order_no ?? "-"}
+                              </strong>
+                              <span className="font-semibold text-[#14532D]">
+                                {estimatedTimePreview}
+                              </span>
+                            </div>
+                          )}
+                          <p className="mt-1 text-[11px] leading-snug text-amber-900">
+                            Satışı kaydetmeden önce kesim günü ve sırasını müşteriye bildirin.
+                          </p>
                         </div>
                       ) : null}
                     </div>
@@ -1467,37 +1486,82 @@ function SatislarContent() {
                   </>
                 )}
 
-                {/* 4. Fiyat ve Kapora (iki türde de) */}
-                <div className="grid gap-4 border-t border-[#EDF2EF] pt-4 sm:grid-cols-2">
-                  <div>
-                    <label className="block text-sm font-medium text-[#111915]">
-                      Anlaşılan Tutar (₺) *
-                    </label>
-                    <PriceInput
-                      required
-                      value={agreedPrice}
-                      onChange={setAgreedPrice}
-                      placeholder={
-                        effectiveAgreedPrice > 0
-                          ? formatPriceInput(effectiveAgreedPrice)
-                          : "0"
-                      }
-                      className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm tabular-nums focus:border-[#14532D] focus:outline-none"
-                    />
+                {/* Tutar ve satış anında alınan başlangıç kaporası */}
+                <div className="space-y-3 border-t border-[#EDF2EF] pt-4">
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div>
+                      <label className="block text-sm font-medium text-[#111915]">
+                        Anlaşılan Tutar (₺) *
+                      </label>
+                      <PriceInput
+                        required
+                        value={agreedPrice}
+                        onChange={setAgreedPrice}
+                        placeholder={
+                          effectiveAgreedPrice > 0
+                            ? formatPriceInput(effectiveAgreedPrice)
+                            : "0"
+                        }
+                        className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm tabular-nums focus:border-[#14532D] focus:outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-sm font-medium text-[#111915]">
+                        Satış Anında Verilen Kapora (₺)
+                      </label>
+                      <PriceInput
+                        value={depositAmount}
+                        onChange={setDepositAmount}
+                        placeholder="0"
+                        className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm tabular-nums focus:border-[#14532D] focus:outline-none"
+                      />
+                    </div>
                   </div>
 
-                  <div>
-                    <label className="block text-sm font-medium text-[#111915]">
-                      Satış Notu
-                    </label>
-                    <input
-                      type="text"
-                      value={saleNotes}
-                      onChange={(e) => setSaleNotes(e.target.value)}
-                      placeholder="Örn. Kişisel teslim notu"
-                      className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm focus:border-[#14532D] focus:outline-none"
-                    />
+                  {parsePriceInput(depositAmount) > 0 ? (
+                    <div>
+                      <label className="block text-sm font-medium text-[#111915]">
+                        Kapora Ödeme Yöntemi
+                      </label>
+                      <select
+                        value={paymentMethod}
+                        onChange={(e) =>
+                          setPaymentMethod(e.target.value as PaymentMethod)
+                        }
+                        className="mt-1 w-full rounded-xl border border-[#C6D2CB] bg-white px-3 py-2 text-sm focus:border-[#14532D] focus:outline-none"
+                      >
+                        <option value="nakit">Nakit</option>
+                        <option value="iban_havale">IBAN / Havale</option>
+                        <option value="kredi_karti">Kredi Kartı</option>
+                      </select>
+                    </div>
+                  ) : null}
+
+                  <div className="flex items-center justify-between gap-3 rounded-xl bg-[#F6F8F7] px-3.5 py-2.5 text-sm tabular-nums">
+                    <span className="text-[#4E5D55]">Kapora sonrası kalan:</span>
+                    <strong className="font-extrabold text-[#B91C1C]">
+                      {formatCurrency(
+                        Math.max(
+                          0,
+                          effectiveAgreedPrice - parsePriceInput(depositAmount)
+                        )
+                      )}
+                    </strong>
                   </div>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-[#111915]">
+                    Satış Notu
+                  </label>
+                  <input
+                    type="text"
+                    value={saleNotes}
+                    onChange={(e) => setSaleNotes(e.target.value)}
+                    placeholder="Örn. Kişisel teslim notu"
+                    className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm focus:border-[#14532D] focus:outline-none"
+                  />
                 </div>
 
                 <SignaturePad
