@@ -21,9 +21,8 @@ interface ScheduleRow {
 }
 
 /**
- * Kesim Sırası: yalnızca görüntüleme ekranı.
- * Sıra numarası, gün ve saat değişiklikleri Satışlar > Düzenle > Kesim Bilgileri
- * (veya Kurbanlıklar) üzerinden yapılır; burada liste otomatik güncellenir.
+ * Kesim Sırası: yalnızca satışı yapılmış kurbanlıkların görüntüleme ekranı.
+ * Satış sırasında müşteriyle belirlenen gün ve sıra, hayvan kaydına işlenir.
  */
 export default function KesimSirasiPage() {
   const { snapshot, loading } = usePanel();
@@ -50,7 +49,7 @@ export default function KesimSirasiPage() {
   };
 
   const scheduled = (snapshot?.animals ?? []).filter(
-    (a) => a.delivery_type !== "canli_teslim"
+    (a) => a.delivery_type !== "canli_teslim" && a.active_sales_count > 0
   );
 
   const countByDay = DAYS.map(
@@ -65,7 +64,9 @@ export default function KesimSirasiPage() {
     .map(toRow);
 
   const liveRows = (snapshot?.animals ?? [])
-    .filter((a) => a.delivery_type === "canli_teslim")
+    .filter(
+      (a) => a.delivery_type === "canli_teslim" && a.active_sales_count > 0
+    )
     .map(toRow);
 
   return (
@@ -122,7 +123,7 @@ export default function KesimSirasiPage() {
 
         <p className="inline-flex items-center gap-1.5 text-xs text-[#4E5D55]">
           <Info className="h-3.5 w-3.5 text-[#14532D]" />
-          Sırayı değiştirmek için: Satışlar → Düzenle → Kesim Bilgileri
+          Yeni kesim sırasını satış sırasında seçin; kayıtlı sıra için Satışlar → Düzenle
         </p>
       </div>
 

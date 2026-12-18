@@ -1027,6 +1027,9 @@ export interface CreateSaleInput {
   new_customer?: CreateCustomerInput;
   share_count: number;
   delivery_type?: DeliveryType;
+  /** Tam kurban satışında müşteriyle belirlenen kesim günü/sırası. */
+  slaughter_day?: number;
+  slaughter_order_no?: number | null;
   agreed_price: number;
   deposit_amount: number;
   payment_method?: PaymentMethod;
@@ -1061,25 +1064,25 @@ export async function createSale(
   }
 
   let customerId = input.customer_id;
-  if (!customerId && input.new_customer) {
-    const createdCustomer = await createCustomer(input.new_customer);
-    customerId = createdCustomer.id;
-  }
-  if (!customerId) {
+  const snapshot = await getAdminSnapshot();
+  if (!customerId && !input.new_customer) {
     throw new Error("Lütfen bir müşteri seçin veya yeni müşteri bilgisi girin.");
   }
-
-  const snapshot = await getAdminSnapshot();
-  if (!snapshot.customers.some((c) => c.id === customerId)) {
+  if (
+    customerId &&
+    !snapshot.customers.some((c) => c.id === customerId)
+  ) {
     throw new Error("Seçilen müşteri bulunamadı.");
   }
   const saleType: SaleType = input.sale_type === "hisse" ? "hisse" : "tam";
 
   // Müşteri kaydı satışla oluşur; aynı kişi hisse ve tam kurban müşterisi
   // olarak karıştırılmaz. Farklı türde satış için ayrı isimle yeni müşteri açılır.
-  const customerKind = getCustomerKind(
-    snapshot.sales.filter((s) => s.customer_id === customerId)
-  );
+  const customerKind = customerId
+    ? getCustomerKind(
+        snapshot.sales.filter((s) => s.customer_id === customerId)
+      )
+    : "yok";
   if (saleType === "tam" && customerKind === "hisse") {
     throw new Error(
       "Bu müşteri hisse müşterisi olarak kayıtlı. Tam kurban satışı için farklı isim/adla yeni müşteri oluşturun."
@@ -1226,6 +1229,9 @@ export async function createSale(
     if (!animal) {
       throw new Error("Seçilen kurbanlık bulunamadı.");
     }
+    if (animal.sale_mode !== "tekil") {
+      throw new Error("Tam kurban satışı için tekil kurbanlık seçin.");
+    }
     if (shareCount > animal.available_shares) {
       throw new Error(
         `Bu kurbanda yalnızca ${animal.available_shares} boş hisse kaldı.`
@@ -1238,19 +1244,67 @@ export async function createSale(
     input.delivery_type ?? animal?.delivery_type,
     animal?.sale_mode ?? "hisseli"
   );
+  const slaughterDay = Math.min(
+    4,
+    Math.max(1, Math.round(Number(input.slaughter_day ?? animal?.slaughter_day) || 1))
+  );
+  let slaughterOrderNo: number | null = null;
+
+  if (animal && effectiveDeliveryType !== "canli_teslim") {
+    const soldAnimalIds = new Set(
+      snapshot.sales
+        .filter((sale) => sale.sale_status !== "iptal" && sale.animal_id)
+        .map((sale) => sale.animal_id as string)
+    );
+    const assignedForDay = snapshot.animals.filter(
+      (candidate) =>
+        candidate.id !== animal.id &&
+        soldAnimalIds.has(candidate.id) &&
+        candidate.delivery_type !== "canli_teslim" &&
+        candidate.slaughter_day === slaughterDay &&
+        candidate.slaughter_order_no != null
+    );
+    const requestedOrder = Math.round(Number(input.slaughter_order_no) || 0);
+    slaughterOrderNo =
+      requestedOrder > 0
+        ? requestedOrder
+        : assignedForDay.reduce(
+            (max, candidate) =>
+              Math.max(max, candidate.slaughter_order_no ?? 0),
+            0
+          ) + 1;
+
+    const conflict = assignedForDay.find(
+      (candidate) => candidate.slaughter_order_no === slaughterOrderNo
+    );
+    if (conflict) {
+      throw new Error(
+        `Bayram ${slaughterDay}. gün, ${slaughterOrderNo}. sıra başka bir satılmış kurbanlığa (Küpe ${conflict.ear_tag_no}) verilmiş. Başka bir sıra seçin.`
+      );
+    }
+  }
+
+  // Yeni müşteri ancak satış koşulları doğrulandıktan sonra oluşturulur;
+  // geçersiz kesim planı gibi hatalar satışsız müşteri kaydı bırakmasın.
+  if (!customerId && input.new_customer) {
+    const createdCustomer = await createCustomer(input.new_customer);
+    customerId = createdCustomer.id;
+  }
+  if (!customerId) {
+    throw new Error("Lütfen bir müşteri seçin veya yeni müşteri bilgisi girin.");
+  }
 
   const saleCode = generateSaleCode(snapshot.sales.map((s) => s.sale_code));
   const remainingAmount = Math.max(0, agreedPrice - depositAmount);
   const saleStatus: SaleStatus = remainingAmount === 0 ? "tamamlandi" : "aktif";
 
-  // Tekil hayvanda teslim şekli değiştiyse hayvan kaydını ve kesim sırasını güncelle
+  // Kesim sırası müşteri satış anında belirlenir; hayvan kaydına ve belgeye işlenir.
   if (animal && animal.sale_mode === "tekil") {
     await updateAnimal(animal.id, {
       delivery_type: effectiveDeliveryType,
+      slaughter_day: slaughterDay,
       slaughter_order_no:
-        effectiveDeliveryType === "canli_teslim"
-          ? null
-          : animal.slaughter_order_no,
+        effectiveDeliveryType === "canli_teslim" ? null : slaughterOrderNo,
     });
   }
 

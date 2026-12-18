@@ -109,6 +109,8 @@ function SatislarContent() {
     () => searchParams.get("yeni") === "1"
   );
   const [selectedAnimalId, setSelectedAnimalId] = useState(initialAnimalId);
+  const [slaughterDay, setSlaughterDay] = useState("");
+  const [slaughterOrderNo, setSlaughterOrderNo] = useState("");
   // Satış türü: tam kurban (hayvan seçilir) veya hisse (hayvan sonra atanır)
   const [saleType, setSaleType] = useState<"tam" | "hisse">(() =>
     searchParams.get("tur") === "hisse" ? "hisse" : "tam"
@@ -241,15 +243,48 @@ function SatislarContent() {
   );
 
   const effectiveDeliveryType: DeliveryType = deliveryType;
+  const effectiveSlaughterDay = Math.min(
+    4,
+    Math.max(
+      1,
+      Number(slaughterDay) || selectedAnimal?.slaughter_day || 1
+    )
+  );
+  const nextSlaughterOrderNo = useMemo(() => {
+    if (!selectedAnimal) return null;
+    const soldAnimalIds = new Set(
+      (snapshot?.sales ?? [])
+        .filter((sale) => sale.sale_status !== "iptal" && sale.animal_id)
+        .map((sale) => sale.animal_id as string)
+    );
+    const maxOrder = (snapshot?.animals ?? [])
+      .filter(
+        (animal) =>
+          animal.id !== selectedAnimal.id &&
+          soldAnimalIds.has(animal.id) &&
+          animal.delivery_type !== "canli_teslim" &&
+          animal.slaughter_day === effectiveSlaughterDay &&
+          animal.slaughter_order_no != null
+      )
+      .reduce(
+        (max, animal) => Math.max(max, animal.slaughter_order_no ?? 0),
+        0
+      );
+    return maxOrder + 1;
+  }, [snapshot?.animals, snapshot?.sales, selectedAnimal, effectiveSlaughterDay]);
+  const effectiveSlaughterOrderNo =
+    Number(slaughterOrderNo) > 0
+      ? Math.round(Number(slaughterOrderNo))
+      : nextSlaughterOrderNo;
 
   const estimatedTimePreview = useMemo(() => {
     if (!selectedAnimal) return "";
     return calculateEstimatedSlaughterTime({
-      orderNo: selectedAnimal.slaughter_order_no,
+      orderNo: effectiveSlaughterOrderNo,
       deliveryType: effectiveDeliveryType,
       settings: snapshot?.settings,
     });
-  }, [selectedAnimal, effectiveDeliveryType, snapshot?.settings]);
+  }, [selectedAnimal, effectiveSlaughterOrderNo, effectiveDeliveryType, snapshot?.settings]);
 
   const shareTiers = useMemo(
     () => snapshot?.settings.share_tiers ?? [],
@@ -391,6 +426,8 @@ function SatislarContent() {
     setPaymentMethod("nakit");
 
     setSelectedAnimalId("");
+    setSlaughterDay("");
+    setSlaughterOrderNo("");
     setShareTierPrice(null);
     setHisseCount("1");
     setDeliveryType("kesim_ve_sokum");
@@ -430,6 +467,11 @@ function SatislarContent() {
               animal_id: selectedAnimal?.id,
               share_count: 1,
               delivery_type: effectiveDeliveryType,
+              slaughter_day: effectiveSlaughterDay,
+              slaughter_order_no:
+                effectiveDeliveryType === "canli_teslim"
+                  ? null
+                  : effectiveSlaughterOrderNo,
             };
       Object.assign(payload, {
         agreed_price: total,
@@ -1377,6 +1419,10 @@ function SatislarContent() {
                           const nextAnimal = openAnimals.find(
                             (a) => a.id === nextId
                           );
+                          setSlaughterDay(
+                            nextAnimal ? String(nextAnimal.slaughter_day) : ""
+                          );
+                          setSlaughterOrderNo("");
                           setAgreedPrice(
                             nextAnimal && nextAnimal.share_price > 0
                               ? formatPriceInput(nextAnimal.share_price)
@@ -1457,28 +1503,66 @@ function SatislarContent() {
                       ) : null}
 
                       {selectedAnimal ? (
-                        <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-xs tabular-nums">
-                          <div className="flex items-center gap-1.5 font-bold text-amber-950">
-                            <Clock className="h-3.5 w-3.5" />
-                            Müşteriyle teyit edilecek kesim planı
+                        <div className="space-y-3 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-xs tabular-nums">
+                          <div>
+                            <div className="flex items-center gap-1.5 font-bold text-amber-950">
+                              <Clock className="h-3.5 w-3.5" />
+                              Müşteriyle birlikte kesim planını seçin
+                            </div>
+                            <p className="mt-1 text-[11px] leading-snug text-amber-900">
+                              Sıra, hayvanın kayıt tarihine göre değil bu satışta belirlenir. Sıra numarasını boş bırakırsanız o günün sıradaki numarası verilir.
+                            </p>
                           </div>
+
                           {effectiveDeliveryType === "canli_teslim" ? (
-                            <div className="mt-1.5 font-semibold text-amber-900">
+                            <div className="rounded-lg bg-white/80 px-3 py-2 font-semibold text-amber-900">
                               Canlı teslim · Kesim sırası yok
                             </div>
                           ) : (
-                            <div className="mt-1.5 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                              <strong className="text-sm text-[#111915]">
-                                Bayram {selectedAnimal.slaughter_day}. Gün · Sıra #{selectedAnimal.slaughter_order_no ?? "-"}
-                              </strong>
-                              <span className="font-semibold text-[#14532D]">
-                                {estimatedTimePreview}
-                              </span>
-                            </div>
+                            <>
+                              <div className="grid gap-3 sm:grid-cols-2">
+                                <div>
+                                  <label className="block font-semibold text-[#111915]">
+                                    Kesim Günü
+                                  </label>
+                                  <select
+                                    value={slaughterDay || String(selectedAnimal.slaughter_day)}
+                                    onChange={(e) => setSlaughterDay(e.target.value)}
+                                    className="mt-1 w-full rounded-lg border border-amber-300 bg-white px-3 py-2 text-sm focus:border-[#14532D] focus:outline-none"
+                                  >
+                                    {[1, 2, 3, 4].map((day) => (
+                                      <option key={day} value={day}>
+                                        Bayram {day}. Gün
+                                      </option>
+                                    ))}
+                                  </select>
+                                </div>
+                                <div>
+                                  <label className="block font-semibold text-[#111915]">
+                                    Kesim Sıra No
+                                  </label>
+                                  <input
+                                    type="number"
+                                    min={1}
+                                    value={slaughterOrderNo}
+                                    onChange={(e) =>
+                                      setSlaughterOrderNo(e.target.value.replace(/\D/g, ""))
+                                    }
+                                    placeholder={`Otomatik: ${nextSlaughterOrderNo ?? 1}`}
+                                    className="mt-1 w-full rounded-lg border border-amber-300 bg-white px-3 py-2 text-sm tabular-nums focus:border-[#14532D] focus:outline-none"
+                                  />
+                                </div>
+                              </div>
+                              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white/80 px-3 py-2">
+                                <span className="font-semibold text-[#111915]">
+                                  Bayram {effectiveSlaughterDay}. Gün · Sıra #{effectiveSlaughterOrderNo ?? "-"}
+                                </span>
+                                <span className="font-semibold text-[#14532D]">
+                                  {estimatedTimePreview}
+                                </span>
+                              </div>
+                            </>
                           )}
-                          <p className="mt-1 text-[11px] leading-snug text-amber-900">
-                            Satışı kaydetmeden önce kesim günü ve sırasını müşteriye bildirin.
-                          </p>
                         </div>
                       ) : null}
                     </div>
