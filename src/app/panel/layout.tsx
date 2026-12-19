@@ -116,7 +116,7 @@ function PanelShell({ children }: { children: React.ReactNode }) {
         </div>
 
         <nav
-          className="mx-auto hidden max-w-7xl items-center gap-1 overflow-x-auto border-t border-[#EDF2EF] px-4 py-2 [scrollbar-width:none] sm:px-6 md:flex [&::-webkit-scrollbar]:hidden"
+          className="mx-auto hidden max-w-7xl items-center gap-1 overflow-x-auto overscroll-x-contain border-t border-[#EDF2EF] px-4 py-2 [scrollbar-width:none] sm:px-6 md:flex [&::-webkit-scrollbar]:hidden"
           aria-label="Panel menüsü"
         >
           {NAV_ITEMS.map((item) => {

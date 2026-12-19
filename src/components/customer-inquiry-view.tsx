@@ -123,25 +123,25 @@ export function CustomerInquiryView({
         />
 
         {/* Sınırız şeffaf üst menü */}
-        <header className="relative z-10 mx-auto flex h-20 w-full max-w-6xl items-center justify-between gap-3 px-4 sm:px-8">
-          <Link href="/" className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+        <header className="relative z-10 mx-auto flex h-20 w-full max-w-6xl items-center justify-between gap-2 px-3 sm:gap-3 sm:px-8">
+          <Link href="/" className="flex min-w-0 items-center gap-2 sm:gap-3">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={logoSrc}
               alt={businessName}
-              className="h-10 w-10 shrink-0 rounded-xl border border-white/25 bg-white object-contain p-0.5"
+              className="h-9 w-9 shrink-0 rounded-xl border border-white/25 bg-white object-contain p-0.5 sm:h-10 sm:w-10"
             />
-            <span className="truncate text-base font-extrabold tracking-tight text-white sm:text-xl">
+            <span className="truncate text-xs font-extrabold tracking-tight text-white min-[360px]:text-sm sm:text-xl">
               {businessName}
             </span>
           </Link>
 
-          <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
             {settings?.business_phone ? (
               <a
                 href={`tel:${settings.business_phone.replace(/\s+/g, "")}`}
                 aria-label={`Telefon: ${settings.business_phone}`}
-                className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-white/25 bg-white/10 px-2.5 py-2 text-xs font-semibold text-white backdrop-blur-sm transition-colors duration-150 hover:bg-white/20 tabular-nums sm:gap-2 sm:px-3.5 sm:text-sm"
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/25 bg-white/10 text-white backdrop-blur-sm transition-colors duration-150 hover:bg-white/20 sm:h-auto sm:w-auto sm:gap-2 sm:px-3.5 sm:py-2 sm:text-sm"
               >
                 <Phone className="h-4 w-4 shrink-0 text-[#86EFAC]" />
                 <span className="hidden md:inline">{settings.business_phone}</span>
@@ -150,10 +150,11 @@ export function CustomerInquiryView({
 
             <Link
               href="/panel"
-              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-white px-3.5 py-2 text-xs font-bold text-[#14532D] shadow-sm transition-colors duration-150 hover:bg-[#ECFDF3] sm:px-4 sm:text-sm"
+              className="inline-flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-white px-2 text-[11px] font-bold text-[#14532D] shadow-sm transition-colors duration-150 hover:bg-[#ECFDF3] sm:gap-1.5 sm:px-4 sm:text-sm"
             >
               <ShieldCheck className="h-4 w-4 shrink-0" />
-              <span>Yönetim Paneli</span>
+              <span className="sm:hidden">Panel</span>
+              <span className="hidden sm:inline">Yönetim Paneli</span>
             </Link>
           </div>
         </header>
@@ -235,9 +236,9 @@ export function CustomerInquiryView({
                   key={rec.sale_id}
                   className="overflow-hidden rounded-2xl border border-[#DCE3DF] bg-white"
                 >
-                  <div className="flex flex-col justify-between gap-4 border-b border-[#DCE3DF] bg-[#F6F8F7] px-6 py-4 sm:flex-row sm:items-center">
+                  <div className="flex flex-col gap-4 border-b border-[#DCE3DF] bg-[#F6F8F7] p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:p-5">
                     <div className="flex flex-wrap items-center gap-3">
-                      <h2 className="text-xl font-bold text-[#111915]">
+                      <h2 className="text-lg font-bold text-[#111915] sm:text-xl">
                         {rec.customer_name}
                       </h2>
                       <span className="text-sm font-semibold text-[#4E5D55] tabular-nums">
@@ -245,7 +246,7 @@ export function CustomerInquiryView({
                       </span>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-3">
+                    <div className="flex flex-wrap items-center gap-2 sm:gap-3">
                       <span
                         className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1 text-sm font-semibold ${getDeliveryTypeTone(rec.delivery_type)}`}
                       >
@@ -262,8 +263,8 @@ export function CustomerInquiryView({
                     </div>
                   </div>
 
-                  <div className="grid gap-6 p-6 lg:grid-cols-12">
-                    <div className="lg:col-span-5">
+                  <div className="grid gap-4 p-4 sm:gap-6 sm:p-6 lg:grid-cols-12">
+                    <div className="min-w-0 lg:col-span-5">
                       <div className="overflow-hidden rounded-xl border border-[#DCE3DF] bg-[#EDF2EF]">
                         {rec.photo_url ? (
                           // eslint-disable-next-line @next/next/no-img-element
@@ -310,7 +311,7 @@ export function CustomerInquiryView({
                       </div>
                     </div>
 
-                    <div className="flex flex-col justify-between space-y-6 lg:col-span-7">
+                    <div className="flex min-w-0 flex-col justify-between space-y-5 sm:space-y-6 lg:col-span-7">
                       <div>
                         <h3 className="text-base font-bold text-[#111915]">
                           {rec.delivery_type === "canli_teslim"
@@ -368,29 +369,29 @@ export function CustomerInquiryView({
                         <h3 className="text-base font-bold text-[#111915]">
                           Ödeme ve kapora özeti
                         </h3>
-                        <div className="mt-3 grid grid-cols-3 gap-4 border-t border-[#DCE3DF] pt-4">
-                          <div>
-                            <div className="text-sm text-[#4E5D55]">
+                        <div className="mt-3 grid grid-cols-2 gap-3 border-t border-[#DCE3DF] pt-4 sm:grid-cols-3 sm:gap-4">
+                          <div className="min-w-0">
+                            <div className="text-xs text-[#4E5D55] sm:text-sm">
                               Toplam Tutar
                             </div>
-                            <div className="mt-0.5 text-lg font-bold text-[#111915] tabular-nums">
+                            <div className="mt-0.5 break-words text-base font-bold text-[#111915] tabular-nums sm:text-lg">
                               {formatCurrency(rec.agreed_price)}
                             </div>
                           </div>
-                          <div>
-                            <div className="text-sm text-[#4E5D55]">
+                          <div className="min-w-0">
+                            <div className="text-xs text-[#4E5D55] sm:text-sm">
                               Ödenen (Kapora)
                             </div>
-                            <div className="mt-0.5 text-lg font-bold text-[#15803D] tabular-nums">
+                            <div className="mt-0.5 break-words text-base font-bold text-[#15803D] tabular-nums sm:text-lg">
                               {formatCurrency(rec.paid_amount)}
                             </div>
                           </div>
-                          <div>
-                            <div className="text-sm text-[#4E5D55]">
+                          <div className="col-span-2 min-w-0 sm:col-span-1">
+                            <div className="text-xs text-[#4E5D55] sm:text-sm">
                               Kalan Miktar
                             </div>
                             <div
-                              className={`mt-0.5 text-lg font-extrabold tabular-nums ${
+                              className={`mt-0.5 break-words text-base font-extrabold tabular-nums sm:text-lg ${
                                 rec.remaining_amount > 0
                                   ? "text-[#B91C1C]"
                                   : "text-[#15803D]"

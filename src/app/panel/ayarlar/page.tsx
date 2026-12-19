@@ -104,10 +104,10 @@ function SettingsForm({
   }
 
   return (
-    <div className="grid gap-6 lg:grid-cols-12">
+    <div className="grid min-w-0 gap-6 lg:grid-cols-12">
       <form
         onSubmit={handleSave}
-        className="space-y-6 rounded-2xl border border-[#DCE3DF] bg-white p-6 lg:col-span-7"
+        className="min-w-0 space-y-6 rounded-2xl border border-[#DCE3DF] bg-white p-4 sm:p-6 lg:col-span-7"
       >
         {savedNotice ? (
           <div className="flex items-center gap-2 rounded-xl border border-[#BBF7D0] bg-[#ECFDF3] p-3 text-sm font-semibold text-[#14532D]">
@@ -321,8 +321,8 @@ function SettingsForm({
         </button>
       </form>
 
-      <div className="space-y-6 lg:col-span-5">
-        <section className="rounded-2xl border border-[#DCE3DF] bg-white p-6">
+      <div className="min-w-0 space-y-6 lg:col-span-5">
+        <section className="min-w-0 rounded-2xl border border-[#DCE3DF] bg-white p-4 sm:p-6">
           <div className="flex items-center gap-2 text-base font-bold text-[#111915]">
             <Clock className="h-5 w-5 text-[#14532D]" />
             Sıra → Tahmini Kesim Saati Önizleme
@@ -354,29 +354,30 @@ function SettingsForm({
           </table>
         </section>
 
-        <section className="space-y-3 rounded-2xl border border-[#DCE3DF] bg-white p-6">
+        <section className="min-w-0 space-y-3 rounded-2xl border border-[#DCE3DF] bg-white p-4 sm:p-6">
           <div className="flex items-center gap-2 text-base font-bold text-[#111915]">
-            <Database className="h-5 w-5 text-[#14532D]" />
+            <Database className="h-5 w-5 shrink-0 text-[#14532D]" />
             Supabase Bulut Veritabanı Geçişi
           </div>
-          <ol className="list-decimal space-y-2 pl-5 text-xs text-[#4E5D55]">
+          <ol className="list-decimal space-y-2 break-words pl-5 text-xs text-[#4E5D55]">
             <li>
               Arkadaşınız için ücretsiz bir <strong>Supabase</strong> projesi
               oluşturun.
             </li>
             <li>
-              <code className="font-semibold text-[#111915]">
+              <code className="break-all font-semibold text-[#111915]">
                 supabase/migrations/0001_mandira_schema.sql
               </code>{" "}
               ve{" "}
-              <code className="font-semibold text-[#111915]">
+              <code className="break-all font-semibold text-[#111915]">
                 supabase/migrations/0002_inquiry_by_sale_code.sql
               </code>{" "}
               dosyalarını SQL Editor&apos;de çalıştırın.
             </li>
             <li>
-              <code>.env.example</code> içindeki Supabase ve Meta WhatsApp
-              değişkenlerini Vercel / <code>.env.local</code> içine ekleyin.
+              <code className="break-all">.env.example</code> içindeki Supabase
+              ve Meta WhatsApp değişkenlerini Vercel /{" "}
+              <code className="break-all">.env.local</code> içine ekleyin.
             </li>
           </ol>
         </section>

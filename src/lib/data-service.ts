@@ -371,15 +371,24 @@ function buildSnapshotFromStore(store: MandiraStore): AdminSnapshot {
   const soldAnimalIds = new Set(
     activeSales.map((s) => s.animal_id).filter((id): id is string => !!id)
   );
+  // Hisse istatistikleri yalnızca hisseli kurbanlıkları ve hisse satışlarını kapsar;
+  // tam kurban (tekil) hayvanlar/müşteriler hisse kapasitesine dahil edilmez.
+  const hisseliAnimals = animals.filter((a) => a.sale_mode === "hisseli");
 
   const summary: DashboardSummary = {
     total_animals: animals.length,
     sold_animals_count: soldAnimalIds.size,
     buyukbas_count: animals.filter((a) => a.species === "buyukbas").length,
     kucukbas_count: animals.filter((a) => a.species === "kucukbas").length,
-    total_shares_capacity: animals.reduce((acc, a) => acc + a.total_shares, 0),
-    sold_shares_total: animals.reduce((acc, a) => acc + a.sold_shares, 0),
-    available_shares_total: animals.reduce(
+    total_shares_capacity: hisseliAnimals.reduce(
+      (acc, a) => acc + a.total_shares,
+      0
+    ),
+    sold_shares_total: hisseliAnimals.reduce(
+      (acc, a) => acc + a.sold_shares,
+      0
+    ),
+    available_shares_total: hisseliAnimals.reduce(
       (acc, a) => acc + a.available_shares,
       0
     ),

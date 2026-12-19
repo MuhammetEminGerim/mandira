@@ -813,7 +813,7 @@ function SatislarContent() {
               );
             })}
           </div>
-          <div className="hidden overflow-x-auto md:block">
+          <div className="hidden overflow-x-auto overscroll-x-contain md:block">
             <table className="w-full min-w-[860px] text-left text-sm">
               <thead className="border-b border-[#DCE3DF] bg-[#F6F8F7] text-[#4E5D55]">
                 <tr>

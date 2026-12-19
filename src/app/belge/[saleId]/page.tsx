@@ -366,7 +366,7 @@ export default function BelgePage() {
       </div>
 
       {/* Resmi A4 Belge Sayfası */}
-      <div className="mx-auto max-w-[820px] overflow-x-auto print:max-w-none print:overflow-visible">
+      <div className="mx-auto max-w-[820px] overflow-x-auto overscroll-x-contain print:max-w-none print:overflow-visible">
         <div
           id="receipt-sheet"
           ref={receiptRef}

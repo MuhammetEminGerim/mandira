@@ -187,13 +187,13 @@ export default function PanelDashboardPage() {
 
       <div className="grid min-w-0 gap-4 sm:gap-6 lg:grid-cols-12">
         <section className="min-w-0 rounded-2xl border border-[#DCE3DF] bg-white lg:col-span-8">
-          <div className="flex items-center justify-between border-b border-[#DCE3DF] px-5 py-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DCE3DF] px-4 py-3.5 sm:px-5 sm:py-4">
             <h2 className="text-base font-bold text-[#111915]">
               Son satışlar ve müşteri atamaları
             </h2>
             <Link
               href="/panel/satislar"
-              className="inline-flex items-center gap-1 text-sm font-semibold text-[#14532D] hover:underline"
+              className="inline-flex shrink-0 items-center gap-1 text-sm font-semibold text-[#14532D] hover:underline"
             >
               Tüm satışlar
               <ArrowRight className="h-4 w-4" />
@@ -230,7 +230,7 @@ export default function PanelDashboardPage() {
               </article>
             ))}
           </div>
-          <div className="hidden overflow-x-auto lg:block">
+          <div className="hidden overflow-x-auto overscroll-x-contain lg:block">
             <table className="w-full min-w-[660px] text-left text-sm">
               <thead className="border-b border-[#DCE3DF] bg-[#F6F8F7] text-[#4E5D55]">
                 <tr>
@@ -361,17 +361,20 @@ export default function PanelDashboardPage() {
                 <div className="p-5 text-sm text-[#4E5D55]">
                   {animals.length === 0
                     ? "Henüz kurbanlık eklenmedi."
-                    : "Tüm kurbanlıkların hisseleri doldu."}
+                    : "Tüm kurbanlıklar satıldı."}
                 </div>
               ) : (
                 openAnimals.map((animal) => {
-                  const pct = Math.round(
-                    (animal.sold_shares / animal.total_shares) * 100
-                  );
+                  const isHisseli = animal.sale_mode === "hisseli";
+                  const pct = isHisseli
+                    ? Math.round(
+                        (animal.sold_shares / animal.total_shares) * 100
+                      )
+                    : 0;
                   return (
                     <div key={animal.id} className="p-4">
-                      <div className="flex items-center justify-between gap-3">
-                        <div>
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="min-w-0">
                           <div className="font-bold text-[#111915] tabular-nums">
                             {animal.ear_tag_no}
                           </div>
@@ -380,40 +383,43 @@ export default function PanelDashboardPage() {
                             {animal.live_weight_kg
                               ? `${animal.live_weight_kg} kg`
                               : "Kilo girilmedi"}
+                            {isHisseli ? "" : " · Tekil"}
                           </div>
                         </div>
                         <Link
                           href={
-                            animal.sale_mode === "hisseli"
+                            isHisseli
                               ? `/panel/hisse-atama?animalId=${animal.id}`
                               : `/panel/satislar?yeni=1&animalId=${animal.id}`
                           }
                           className="shrink-0 rounded-lg bg-[#EDF2EF] px-3 py-1.5 text-xs font-semibold text-[#14532D] transition-colors duration-150 hover:bg-[#DCE7E0]"
                         >
-                          {animal.sale_mode === "hisseli"
-                            ? "Hisse Ata"
-                            : "Müşteriye Ata"}
+                          {isHisseli ? "Hisse Ata" : "Müşteriye Ata"}
                         </Link>
                       </div>
 
-                      <div className="mt-2.5 flex items-center justify-between text-xs text-[#4E5D55] tabular-nums">
+                      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-[#4E5D55] tabular-nums">
                         <span>
-                          {animal.sold_shares} / {animal.total_shares} hisse dolu
-                          ({animal.available_shares} boş)
+                          {isHisseli
+                            ? `${animal.sold_shares} / ${animal.total_shares} hisse dolu (${animal.available_shares} boş)`
+                            : "Satışa uygun (Tekil kurban)"}
                         </span>
                         <span className="font-semibold text-[#111915] tabular-nums">
-                          {formatCurrency(
-                            animal.share_tier_price ?? animal.share_price
-                          )}{" "}
-                          / hisse
+                          {isHisseli
+                            ? `${formatCurrency(
+                                animal.share_tier_price ?? animal.share_price
+                              )} / hisse`
+                            : formatCurrency(animal.total_price)}
                         </span>
                       </div>
-                      <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-[#EDF2EF]">
-                        <div
-                          className="h-full rounded-full bg-[#14532D]"
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
+                      {isHisseli ? (
+                        <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-[#EDF2EF]">
+                          <div
+                            className="h-full rounded-full bg-[#14532D]"
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                      ) : null}
                     </div>
                   );
                 })

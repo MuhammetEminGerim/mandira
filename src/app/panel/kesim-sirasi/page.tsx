@@ -146,8 +146,8 @@ export default function KesimSirasiPage() {
                   <div className="min-w-0 flex-1">
                     <div className="font-bold text-[#111915] tabular-nums">{animal.ear_tag_no}</div>
                     <div className="text-xs text-[#4E5D55]">{animal.breed}</div>
+                    <div className="mt-1 break-words text-xs font-bold text-[#14532D] tabular-nums">{animal.computed_slaughter_time}</div>
                   </div>
-                  <span className="shrink-0 text-xs font-bold text-[#14532D] tabular-nums">{animal.computed_slaughter_time}</span>
                 </div>
                 <div className="mt-3 space-y-1.5 rounded-xl border border-[#EDF2EF] bg-[#FAFBFA] p-3">
                   {sales.length === 0 ? <div className="text-xs text-[#6B7A72]">Atanmadı</div> : sales.map((s) => (
@@ -164,7 +164,7 @@ export default function KesimSirasiPage() {
               </article>
             ))}
           </div>
-          <div className="hidden overflow-x-auto md:block">
+          <div className="hidden overflow-x-auto overscroll-x-contain md:block">
             <table className="w-full min-w-[860px] border-collapse text-left text-sm">
               <thead className="bg-[#F6F8F7] text-xs uppercase tracking-wide text-[#4E5D55]">
                 <tr className="border-b border-[#DCE3DF]">
@@ -293,7 +293,7 @@ export default function KesimSirasiPage() {
                 </article>
               ))}
             </div>
-            <div className="hidden overflow-x-auto md:block">
+            <div className="hidden overflow-x-auto overscroll-x-contain md:block">
               <table className="w-full min-w-[640px] text-left text-sm">
                 <thead className="bg-amber-50 text-xs uppercase tracking-wide text-amber-900">
                   <tr className="border-b border-amber-200">

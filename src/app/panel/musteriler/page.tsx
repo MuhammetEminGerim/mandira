@@ -247,39 +247,37 @@ export default function MusterilerPage() {
       </div>
 
       <div className="space-y-3 rounded-2xl border border-[#DCE3DF] bg-white p-4">
-        <div className="overflow-x-auto pb-0.5">
-          <div
-            className="inline-flex min-w-max rounded-xl bg-[#EDF2EF] p-1"
-            role="tablist"
-            aria-label="Müşteri türleri"
-          >
-            {tabs.map((tab) => {
-              const active = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`rounded-lg px-3.5 py-2 text-sm font-semibold transition-colors duration-150 ${
-                    active
-                      ? "bg-[#14532D] text-white"
-                      : "text-[#4E5D55] hover:bg-white/70 hover:text-[#111915]"
+        <div
+          className="flex flex-wrap gap-1 rounded-xl bg-[#EDF2EF] p-1"
+          role="tablist"
+          aria-label="Müşteri türleri"
+        >
+          {tabs.map((tab) => {
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setActiveTab(tab.id)}
+                className={`rounded-lg px-2.5 py-2 text-xs font-semibold transition-colors duration-150 sm:px-3.5 sm:text-sm ${
+                  active
+                    ? "bg-[#14532D] text-white"
+                    : "text-[#4E5D55] hover:bg-white/70 hover:text-[#111915]"
+                }`}
+              >
+                {tab.label}
+                <span
+                  className={`ml-1 text-xs font-semibold tabular-nums sm:ml-1.5 ${
+                    active ? "text-[#BBF7D0]" : "text-[#6B7A72]"
                   }`}
                 >
-                  {tab.label}
-                  <span
-                    className={`ml-1.5 text-xs font-semibold tabular-nums ${
-                      active ? "text-[#BBF7D0]" : "text-[#6B7A72]"
-                    }`}
-                  >
-                    {tab.count}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+                  {tab.count}
+                </span>
+              </button>
+            );
+          })}
         </div>
 
         <div className="relative max-w-md">
@@ -378,7 +376,7 @@ export default function MusterilerPage() {
               </article>
             ))}
           </div>
-          <div className="hidden overflow-x-auto md:block">
+          <div className="hidden overflow-x-auto overscroll-x-contain md:block">
             <table className="w-full min-w-[760px] text-left text-sm">
               <thead className="border-b border-[#DCE3DF] bg-[#F6F8F7] text-[#4E5D55]">
                 <tr>
