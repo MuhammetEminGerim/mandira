@@ -110,7 +110,7 @@ export default function PanelDashboardPage() {
             { label: "Yeni satış", href: "/panel/satislar?yeni=1", Icon: UserPlus, variant: "primary" as const },
             { label: "Ödeme al", href: "/panel/odemeler", Icon: Wallet, variant: "secondary" as const },
             { label: "Hayvan ekle", href: "/panel/kurbanliklar?yeni=1", Icon: Plus, variant: "secondary" as const },
-            { label: "Hisse ata", href: "/panel/hisse-atama", Icon: PieChart, variant: "secondary" as const },
+            { label: "Hisse Ata", href: "/panel/hisse-atama", Icon: PieChart, variant: "secondary" as const },
           ].map(({ label, href, Icon, variant }) => (
             <Link key={href} href={href} className={buttonClass(variant) + " justify-start sm:justify-center"}>
               <Icon className="size-[18px] shrink-0" />{label}
@@ -138,7 +138,7 @@ export default function PanelDashboardPage() {
             href="/panel/hisse-atama"
             className="ui-press inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-pending px-4 text-sm font-semibold text-white hover:bg-amber-700"
           >
-            Hisse ata
+            Hisse Ata
             <ArrowRight className="size-4" />
           </Link>
         </section>
@@ -315,7 +315,7 @@ export default function PanelDashboardPage() {
                           href={isHisseli ? `/panel/hisse-atama?animalId=${animal.id}` : `/panel/satislar?yeni=1&animalId=${animal.id}`}
                           className={buttonClass("soft", "sm") + " shrink-0"}
                         >
-                          {isHisseli ? "Hisse ata" : "Satış yap"}
+                          {isHisseli ? "Hisse Ata" : "Satış yap"}
                         </Link>
                       </div>
                     </div>
@@ -398,7 +398,7 @@ export default function PanelDashboardPage() {
                 </div>
                 <div className="flex items-center gap-1.5">
                   {shared && !animal && (
-                    <Link className="ui-press inline-flex min-h-9 items-center rounded-lg bg-pending-soft px-3 text-xs font-bold text-pending-ink hover:bg-amber-100" href={"/panel/hisse-atama?saleId=" + sale.id}>Hisse ata</Link>
+                    <Link className="ui-press inline-flex min-h-9 items-center rounded-lg bg-pending-soft px-3 text-xs font-bold text-pending-ink hover:bg-amber-100" href={"/panel/hisse-atama?saleId=" + sale.id}>Hisse Ata</Link>
                   )}
                   <Link href={"/belge/" + sale.id} className={buttonClass("secondary", "sm")}>
                     <FileText className="size-4" />PDF

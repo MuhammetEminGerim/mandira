@@ -30,7 +30,7 @@ import {
 import { PriceInput } from "@/components/price-input";
 import { usePanel } from "@/components/panel-context";
 import { useFeedback } from "@/components/feedback";
-import { Button, ListSkeleton, Skeleton } from "@/components/ui";
+import { Button, ListSkeleton, Skeleton, StepTitle } from "@/components/ui";
 import { SignaturePad } from "@/components/signature-pad";
 import {
   buildCustomerWhatsAppLink,
@@ -2195,16 +2195,5 @@ export default function SatislarPage() {
     >
       <SatislarContent />
     </Suspense>
-  );
-}
-
-function StepTitle({ n, children }: { n: number; children: React.ReactNode }) {
-  return (
-    <span className="flex items-center gap-2 text-sm font-bold text-ink">
-      <span className="grid h-6 w-6 place-items-center rounded-full bg-sage text-xs font-extrabold text-brand tabular-nums">
-        {n}
-      </span>
-      {children}
-    </span>
   );
 }

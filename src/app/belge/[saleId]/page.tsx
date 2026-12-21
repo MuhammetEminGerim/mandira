@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  useLayoutEffect,
   useCallback,
   useEffect,
   useRef,
@@ -20,6 +21,7 @@ import {
   X,
 } from "lucide-react";
 import { SignaturePad } from "@/components/signature-pad";
+import { buttonClass, Skeleton } from "@/components/ui";
 import {
   buildCustomerWhatsAppLink,
   formatCurrency,
@@ -50,6 +52,24 @@ export default function BelgePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [pdfBusy, setPdfBusy] = useState(false);
+  // Telefonda A4 belge yana kaydırılmadan ekrana sığsın diye küçültülür
+  // (yazdırma ve PDF'te her zaman tam boyut kullanılır).
+  const fitRef = useRef<HTMLDivElement | null>(null);
+  const [fit, setFit] = useState({ scale: 1, height: 0 });
+  useLayoutEffect(() => {
+    const box = fitRef.current;
+    const sheet = receiptRef.current;
+    if (!box || !sheet) return;
+    const update = () => {
+      const scale = Math.min(1, box.clientWidth / 794);
+      setFit({ scale, height: sheet.offsetHeight * scale });
+    };
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(box);
+    ro.observe(sheet);
+    return () => ro.disconnect();
+  }, [sale, settings]);
 
   const [signModalOpen, setSignModalOpen] = useState(false);
   const [draftCustomerSig, setDraftCustomerSig] = useState<string | null>(null);
@@ -254,22 +274,25 @@ export default function BelgePage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#F6F8F7] p-8 text-center text-sm text-[#4E5D55]">
-        Kurban belgesi hazırlanıyor...
+      <div className="min-h-screen bg-page px-3 py-6 sm:px-6" aria-busy="true" aria-label="Kurban belgesi hazırlanıyor">
+        <div className="mx-auto max-w-[820px] space-y-4">
+          <Skeleton className="h-16 rounded-2xl" />
+          <Skeleton className="h-[640px] rounded-xl" />
+        </div>
       </div>
     );
   }
 
   if (error || !sale || !settings) {
     return (
-      <div className="min-h-screen bg-[#F6F8F7] p-8">
+      <div className="min-h-screen bg-page p-8">
         <div className="mx-auto max-w-lg rounded-2xl border border-red-200 bg-white p-6 text-center">
           <div className="text-base font-bold text-red-700">
             {error || "Belge bulunamadı."}
           </div>
           <Link
             href="/panel/satislar"
-            className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-[#14532D] px-4 py-2 text-sm font-semibold text-white"
+            className={buttonClass("primary") + " mt-4"}
           >
             <ArrowLeft className="h-4 w-4" />
             Satışlara Dön
@@ -303,70 +326,99 @@ export default function BelgePage() {
   });
 
   return (
-    <div className="print-wrapper min-h-screen bg-[#EDF2EF] px-3 py-6 sm:px-6">
+    <div className="print-wrapper min-h-screen bg-page px-3 py-4 sm:px-6 sm:py-6">
       {/* İşlem çubuğu (Yazdırırken ve PDF alırken gizlenir) */}
-      <div className="no-print mx-auto mb-5 flex max-w-[820px] flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#DCE3DF] bg-white p-3.5 shadow-xs">
-        <Link
-          href="/panel/satislar"
-          className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold text-[#4E5D55] transition-colors duration-150 hover:bg-[#EDF2EF] hover:text-[#111915]"
-        >
+      <div className="no-print mx-auto mb-4 flex max-w-[820px] flex-wrap items-center justify-between gap-2 rounded-2xl border border-line bg-white p-2.5 shadow-xs sm:p-3">
+        <Link href="/panel/satislar" className={buttonClass("ghost", "sm")}>
           <ArrowLeft className="h-4 w-4" />
           Panele Dön
         </Link>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setSignModalOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#DCE3DF] bg-white px-3.5 py-2 text-sm font-semibold text-[#111915] hover:bg-[#EDF2EF]"
-          >
-            <PenLine className="h-4 w-4 text-[#14532D]" />
-            Müşteri İmzası Al
+        <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
+          <button type="button" onClick={() => setSignModalOpen(true)} className={buttonClass("secondary", "sm")}>
+            <PenLine className="h-4 w-4 text-brand" />
+            Müşteri İmzası
           </button>
-
-          <button
-            type="button"
-            onClick={() => window.print()}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#DCE3DF] bg-white px-3.5 py-2 text-sm font-semibold text-[#111915] hover:bg-[#EDF2EF]"
-          >
-            <Printer className="h-4 w-4 text-[#14532D]" />
+          <button type="button" onClick={() => window.print()} className={buttonClass("secondary", "sm")}>
+            <Printer className="h-4 w-4 text-brand" />
             Yazdır
           </button>
-
-          <button
-            type="button"
-            disabled={pdfBusy}
-            onClick={handleNativeShare}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#BBF7D0] bg-[#ECFDF3] px-3.5 py-2 text-sm font-semibold text-[#14532D] hover:bg-[#DCFCE7] disabled:opacity-60"
-          >
+          <button type="button" disabled={pdfBusy} onClick={handleNativeShare} className={buttonClass("soft", "sm")}>
             <Share2 className="h-4 w-4" />
             Paylaş
           </button>
-
-          <a
-            href={waUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#BBF7D0] bg-white px-3.5 py-2 text-sm font-semibold text-[#14532D] hover:bg-[#ECFDF3]"
-          >
+          <a href={waUrl} target="_blank" rel="noreferrer" className={buttonClass("soft", "sm")}>
             <MessageCircle className="h-4 w-4" />
             WhatsApp
           </a>
-
-          <button
-            type="button"
-            disabled={pdfBusy}
-            onClick={handleDownloadPdf}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#14532D] px-4 py-2 text-sm font-semibold text-white transition-colors duration-150 hover:bg-[#0F3F22] disabled:opacity-60"
-          >
+          <button type="button" disabled={pdfBusy} onClick={handleDownloadPdf} className={buttonClass("primary", "sm") + " col-span-2"}>
             <Download className="h-4 w-4" />
             {pdfBusy ? "PDF Hazırlanıyor..." : "PDF İndir"}
           </button>
         </div>
       </div>
 
+      {/* Telefon özeti: küçültülmüş A4 belgede yazılar küçük kaldığı için en önemli bilgiler okunaklı gösterilir */}
+      <section className="no-print mx-auto mb-3 max-w-[820px] space-y-2.5 sm:hidden" aria-label="Belge özeti">
+        <div className="ui-card p-3.5">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <div className="truncate text-base font-extrabold text-ink">{sale.customer.full_name}</div>
+              <div className="text-xs text-ink-muted tabular-nums">{sale.sale_code} · {formatDateTR(sale.created_at)}</div>
+            </div>
+            <span className={`shrink-0 rounded-md px-2 py-0.5 text-xs font-bold ${sale.sale_type === "hisse" ? "bg-share-soft text-share-ink" : "bg-earth-soft text-earth-ink"}`}>
+              {shareText}
+            </span>
+          </div>
+          {!sale.animal ? (
+            <div className="mt-3 rounded-xl bg-pending-soft px-3 py-2.5 text-sm font-bold text-pending-ink">
+              Hayvan ataması yapılınca kesim sırası bildirilecek
+            </div>
+          ) : sale.delivery_type === "canli_teslim" ? (
+            <div className="mt-3 rounded-xl bg-earth-soft px-3 py-2.5 text-sm font-bold text-earth-ink">
+              Canlı teslim (kesimsiz) · Küpe {sale.animal.ear_tag_no}
+            </div>
+          ) : (
+            <div className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-brand px-3.5 py-3 text-white tabular-nums">
+              <div>
+                <div className="text-[11px] text-white/75">Küpe {sale.animal.ear_tag_no}</div>
+                <div className="text-lg font-extrabold leading-tight">Bayram {sale.animal.slaughter_day}. Gün</div>
+                <div className="text-sm font-semibold text-[#BBF7D0]">{sale.computed_slaughter_time}</div>
+              </div>
+              <div className="text-right">
+                <div className="text-[11px] text-white/75">Sıra No</div>
+                <div className="text-4xl font-extrabold leading-none">#{sale.animal.slaughter_order_no ?? "-"}</div>
+              </div>
+            </div>
+          )}
+          <dl className="mt-3 grid grid-cols-3 gap-2 text-center tabular-nums">
+            <div className="rounded-lg bg-page px-1.5 py-2">
+              <dt className="text-[10px] text-ink-muted">Toplam</dt>
+              <dd className="text-sm font-extrabold text-ink">{formatCurrency(sale.agreed_price)}</dd>
+            </div>
+            <div className="rounded-lg bg-page px-1.5 py-2">
+              <dt className="text-[10px] text-ink-muted">Ödenen</dt>
+              <dd className="text-sm font-extrabold text-emerald-700">{formatCurrency(sale.paid_amount)}</dd>
+            </div>
+            <div className="rounded-lg bg-page px-1.5 py-2">
+              <dt className="text-[10px] text-ink-muted">Kalan</dt>
+              <dd className={`text-sm font-extrabold ${sale.remaining_amount > 0 ? "text-danger" : "text-emerald-700"}`}>
+                {sale.remaining_amount > 0 ? formatCurrency(sale.remaining_amount) : "Ödendi"}
+              </dd>
+            </div>
+          </dl>
+        </div>
+        <p className="px-1 text-center text-[11px] text-ink-muted">
+          Belgenin tamamı aşağıda. Okumak için iki parmakla büyütebilir veya PDF İndir&apos;e basabilirsiniz.
+        </p>
+      </section>
+
       {/* Resmi A4 Belge Sayfası */}
-      <div className="mx-auto max-w-[820px] overflow-x-auto overscroll-x-contain print:max-w-none print:overflow-visible">
+      <div ref={fitRef} className="mx-auto max-w-[820px] print:max-w-none" style={fit.scale < 1 ? { height: fit.height } : undefined}>
+        <div
+          className="origin-top-left print:!transform-none"
+          style={fit.scale < 1 ? { transform: `scale(${fit.scale})`, width: 794 } : undefined}
+        >
         <div
           id="receipt-sheet"
           ref={receiptRef}
@@ -374,7 +426,8 @@ export default function BelgePage() {
           style={{ backgroundColor: "#FFFFFF", color: "#111915" }}
         >
           {/* Üst Başlık: Çiftlik Logosu ve Dijital Belge QR */}
-          <div className="flex items-start justify-between gap-4 border-b-2 border-[#14532D] pb-2.5">
+          <div className="-mx-4 -mt-4 mb-3 h-1.5 rounded-t-xl" style={{ backgroundColor: "#14532D" }} />
+          <div className="flex items-start justify-between gap-4 border-b border-[#DCE3DF] pb-3">
             <div className="flex items-start gap-3">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
@@ -389,7 +442,7 @@ export default function BelgePage() {
                 <div className="text-[11px] text-[#4E5D55]">
                   {settings.business_address} · Tel: {settings.business_phone}
                 </div>
-                <div className="mt-1 text-xs font-extrabold tracking-wide text-[#14532D]">
+                <div className="mt-1.5 inline-block rounded-md px-2 py-0.5 text-[10.5px] font-extrabold tracking-wide text-[#14532D]" style={{ backgroundColor: "#E8F2EB" }}>
                   KURBAN SATIŞ, HİSSE VE KESİM SIRASI KAYIT BELGESİ
                 </div>
               </div>
@@ -470,66 +523,52 @@ export default function BelgePage() {
               </dl>
             </div>
 
-            <div
-              className="col-span-5 rounded-xl border border-[#14532D] p-2.5"
-              style={{ backgroundColor: "#F3F8F5" }}
-            >
-              <div className="border-b border-[#C6D2CB] pb-1 text-[11px] font-bold uppercase tracking-wide text-[#14532D]">
-                {sale.delivery_type === "canli_teslim"
-                  ? "Teslim Şekli"
-                  : "Kesim Sırası ve Tahmini Zaman"}
-              </div>
-
-              {!sale.animal ? (
-                <div className="mt-2 space-y-1">
-                  <div className="text-base font-extrabold text-[#14532D]">
-                    Hayvan ataması yapılınca bildirilecek
+            {(() => {
+              const tone = !sale.animal
+                ? { bg: "#FEF6E7", border: "#F3C677", ink: "#92400E", title: "#92400E" }
+                : sale.delivery_type === "canli_teslim"
+                  ? { bg: "#F5EDE4", border: "#D9C2A6", ink: "#6B4A2B", title: "#6B4A2B" }
+                  : { bg: "#14532D", border: "#14532D", ink: "#FFFFFF", title: "#BBF7D0" };
+              return (
+                <div className="col-span-5 rounded-xl border p-3" style={{ backgroundColor: tone.bg, borderColor: tone.border, color: tone.ink }}>
+                  <div className="text-[10.5px] font-bold uppercase tracking-wide" style={{ color: tone.title }}>
+                    {sale.delivery_type === "canli_teslim" && sale.animal ? "Teslim Şekli" : "Kesim Sırası ve Tahmini Zaman"}
                   </div>
-                  <p className="text-xs leading-snug text-[#4E5D55]">
-                    Hisse dağıtımı hayvanların kilosuna göre bayrama yakın
-                    yapılır; kesim günü, sıra no ve tahmini saat o zaman
-                    belgeye eklenir.
-                  </p>
+                  {!sale.animal ? (
+                    <div className="mt-1.5 space-y-1">
+                      <div className="text-base font-extrabold">Hayvan ataması yapılınca bildirilecek</div>
+                      <p className="text-[11px] leading-snug opacity-90">
+                        Hisse dağıtımı hayvanların kilosuna göre bayrama yakın yapılır; kesim günü, sıra no ve tahmini saat o zaman belgeye eklenir.
+                      </p>
+                    </div>
+                  ) : sale.delivery_type === "canli_teslim" ? (
+                    <div className="mt-1.5 space-y-1">
+                      <div className="text-base font-extrabold">Canlı Teslim (Kesimsiz)</div>
+                      <p className="text-[11px] leading-snug opacity-90">
+                        Kurbanlık çiftlik kesim sırasına dahil değildir; müşteri tarafından canlı olarak teslim alınacaktır.
+                      </p>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="mt-1 flex items-end justify-between gap-2 tabular-nums">
+                        <div>
+                          <div className="text-[10px] opacity-80">Kesim Günü</div>
+                          <div className="text-xl font-extrabold leading-tight">Bayram {sale.animal.slaughter_day}. Gün</div>
+                        </div>
+                        <div className="text-right">
+                          <div className="text-[10px] opacity-80">Sıra No</div>
+                          <div className="text-4xl font-extrabold leading-none">#{sale.animal.slaughter_order_no ?? "-"}</div>
+                        </div>
+                      </div>
+                      <div className="mt-2.5 flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 tabular-nums" style={{ backgroundColor: "rgba(255,255,255,0.14)" }}>
+                        <span className="text-[10px] opacity-85">Tahmini kesim saati</span>
+                        <span className="text-sm font-extrabold">{sale.computed_slaughter_time}</span>
+                      </div>
+                    </>
+                  )}
                 </div>
-              ) : sale.delivery_type === "canli_teslim" ? (
-                <div className="mt-2 space-y-1">
-                  <div className="text-base font-extrabold text-[#14532D]">
-                    Canlı Teslim (Kesimsiz)
-                  </div>
-                  <p className="text-xs leading-snug text-[#4E5D55]">
-                    Kurbanlık çiftlik kesim sırasına dahil değildir; müşteri
-                    tarafından canlı olarak teslim alınacaktır.
-                  </p>
-                </div>
-              ) : (
-                <>
-                  <div className="mt-1.5 flex items-baseline justify-between">
-                    <div>
-                      <div className="text-[10px] text-[#4E5D55]">Kesim Günü</div>
-                      <div className="text-base font-extrabold text-[#111915] tabular-nums">
-                        Bayram {sale.animal.slaughter_day}. Gün
-                      </div>
-                    </div>
-                    <div className="text-right">
-                      <div className="text-[10px] text-[#4E5D55]">
-                        Kesim Sıra No
-                      </div>
-                      <div className="text-2xl font-extrabold leading-none text-[#14532D] tabular-nums">
-                        #{sale.animal.slaughter_order_no ?? "-"}
-                      </div>
-                    </div>
-                  </div>
-                  <div className="mt-2 border-t border-[#C6D2CB] pt-1.5">
-                    <div className="text-[10px] font-medium text-[#4E5D55]">
-                      Tahmini Kesim Zamanı (Sıraya Göre)
-                    </div>
-                    <div className="mt-0.5 text-xs font-extrabold text-[#111915] tabular-nums">
-                      {sale.computed_slaughter_time}
-                    </div>
-                  </div>
-                </>
-              )}
-            </div>
+              );
+            })()}
           </div>
 
           {/* Kurbanlık Bilgileri & Fotoğrafı */}
@@ -580,8 +619,15 @@ export default function BelgePage() {
                   <dt className="text-[10px] text-[#4E5D55]">
                     Hisse / Satış Payı
                   </dt>
-                  <dd className="text-sm font-bold leading-tight text-[#14532D]">
-                    {shareText}
+                  <dd className="mt-0.5">
+                    <span
+                      className="inline-block rounded-md px-2 py-0.5 text-xs font-bold leading-tight"
+                      style={sale.sale_type === "hisse"
+                        ? { backgroundColor: "#F1EBFE", color: "#5B21B6" }
+                        : { backgroundColor: "#F5EDE4", color: "#6B4A2B" }}
+                    >
+                      {shareText}
+                    </span>
                   </dd>
                 </div>
               </dl>
@@ -619,34 +665,45 @@ export default function BelgePage() {
                     color: sale.remaining_amount > 0 ? "#B91C1C" : "#15803D",
                   }}
                 >
-                  {formatCurrency(sale.remaining_amount)}
+                  {sale.remaining_amount > 0 ? formatCurrency(sale.remaining_amount) : "Ödendi"}
                 </div>
               </div>
             </div>
+            {sale.agreed_price > 0 ? (() => {
+              const percent = sale.remaining_amount <= 0 ? 100 : Math.floor((sale.paid_amount * 100) / sale.agreed_price);
+              return (
+                <div className="mt-1.5 flex items-center gap-2 text-[10px] font-semibold tabular-nums text-[#4E5D55]">
+                  <div className="h-1.5 flex-1 overflow-hidden rounded-full" style={{ backgroundColor: "#EDF2EF" }}>
+                    <div className="h-full rounded-full" style={{ width: percent + "%", backgroundColor: percent >= 100 ? "#15803D" : "#D97706" }} />
+                  </div>
+                  %{percent} ödendi
+                </div>
+              );
+            })() : null}
 
             {sale.payments.length > 0 ? (
-              <table className="mt-1.5 w-full text-left text-[11px] tabular-nums">
-                <thead className="border-b border-[#DCE3DF] text-[#4E5D55]">
+              <table className="mt-2 w-full text-left text-[11px] tabular-nums">
+                <thead className="border-b border-[#DCE3DF] text-[10px] uppercase tracking-wide text-[#4E5D55]">
                   <tr>
-                    <th className="py-0.5 font-semibold">Tarih</th>
-                    <th className="py-0.5 font-semibold">Tür</th>
-                    <th className="py-0.5 font-semibold">Yöntem</th>
-                    <th className="py-0.5 font-semibold">Not</th>
-                    <th className="py-0.5 text-right font-semibold">Tutar</th>
+                    <th className="py-1 font-semibold">Tarih</th>
+                    <th className="py-1 font-semibold">Tür</th>
+                    <th className="py-1 font-semibold">Yöntem</th>
+                    <th className="py-1 font-semibold">Not</th>
+                    <th className="py-1 text-right font-semibold">Tutar</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#EDF2EF]">
                   {sale.payments.map((p) => (
                     <tr key={p.id}>
-                      <td className="py-0.5">{formatDateTR(p.paid_at)}</td>
-                      <td className="py-0.5">
+                      <td className="py-1">{formatDateTR(p.paid_at)}</td>
+                      <td className="py-1">
                         {PAYMENT_TYPE_LABELS[p.payment_type]}
                       </td>
-                      <td className="py-0.5">
+                      <td className="py-1">
                         {PAYMENT_METHOD_LABELS[p.payment_method]}
                       </td>
-                      <td className="py-0.5 text-[#4E5D55]">{p.note || "-"}</td>
-                      <td className="py-0.5 text-right font-bold text-[#111915]">
+                      <td className="py-1 text-[#4E5D55]">{p.note || "-"}</td>
+                      <td className="py-1 text-right font-bold text-[#15803D]">
                         {formatCurrency(p.amount)}
                       </td>
                     </tr>
@@ -735,16 +792,17 @@ export default function BelgePage() {
             </div>
           </div>
         </div>
+        </div>
       </div>
 
       {/* Ekranda Müşteri Dijital İmzası Modalı (İsteğe Bağlı Yüz Yüze Satışlar İçin) */}
       {signModalOpen ? (
         <div
-          className="no-print fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
+          className="ui-backdrop no-print fixed inset-0 z-50 flex items-end justify-center bg-black/45 p-0 sm:items-center sm:p-4"
           role="dialog"
           aria-modal="true"
         >
-          <div className="w-full max-w-lg rounded-2xl border border-[#DCE3DF] bg-white p-6 shadow-xl">
+          <div className="ui-sheet w-full max-w-lg rounded-2xl border border-line bg-white p-5 shadow-xl sm:p-6">
             <div className="flex items-center justify-between border-b border-[#DCE3DF] pb-3">
               <h2 className="text-lg font-extrabold text-[#111915]">
                 Müşteri Dijital İmzası Ekle
@@ -773,14 +831,14 @@ export default function BelgePage() {
                 <button
                   type="button"
                   onClick={() => setSignModalOpen(false)}
-                  className="rounded-xl border border-[#DCE3DF] px-4 py-2 text-sm font-semibold text-[#4E5D55]"
+                  className={buttonClass("secondary")}
                 >
                   Vazgeç
                 </button>
                 <button
                   type="submit"
                   disabled={savingSig}
-                  className="rounded-xl bg-[#14532D] px-5 py-2 text-sm font-semibold text-white hover:bg-[#0F3F22] disabled:opacity-60"
+                  className={buttonClass("primary")}
                 >
                   {savingSig ? "Kaydediliyor..." : "İmzayı Belgeye İşle"}
                 </button>

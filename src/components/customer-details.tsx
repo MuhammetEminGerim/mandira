@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ChevronDown, Plus, X } from "lucide-react";
+import { ChevronDown, Edit3, Plus, Trash2, X } from "lucide-react";
 import { usePanel } from "@/components/panel-context";
 import { buttonClass } from "@/components/ui";
 import { PaymentActions, PaymentDialog } from "@/components/payment-dialog";
@@ -58,11 +58,14 @@ function MovementDetails({ row }: { row: Row }) {
   </div>;
 }
 
-export function CustomerDetails({ customer, sales, activity = [], onClose }: {
+export function CustomerDetails({ customer, sales, activity = [], onClose, onEdit, onDelete }: {
   customer: Customer;
   sales: SaleWithDetails[];
   activity?: PanelActivity[];
   onClose: () => void;
+  /** Verilirse başlıkta Düzenle / Sil düğmeleri görünür. */
+  onEdit?: () => void;
+  onDelete?: () => void;
 }) {
   const { refresh } = usePanel();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -97,16 +100,28 @@ export function CustomerDetails({ customer, sales, activity = [], onClose }: {
       onClick={e => { if (e.target === e.currentTarget) dialog.current?.close(); }}
       className="ui-sheet m-0 mt-auto max-h-[94dvh] w-full max-w-none overflow-y-auto overscroll-contain rounded-t-3xl bg-white text-ink shadow-xl backdrop:bg-black/50 sm:m-auto sm:max-h-[92dvh] sm:w-[96vw] sm:max-w-5xl sm:rounded-2xl">
       <div>
-        <header className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-line bg-white px-4 py-3 sm:px-6">
-          <div>
-            <h2 id="customer-title" className="text-lg font-extrabold">{customer.full_name}</h2>
-            <a href={"tel:" + customer.phone} className="ui-press text-sm text-brand">{formatPhoneTR(customer.phone)}</a>
+        <header className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-line bg-white px-4 py-3 sm:gap-3 sm:px-6">
+          <div className="min-w-0 flex-1">
+            <h2 id="customer-title" className="truncate text-lg font-extrabold">{customer.full_name}</h2>
+            <a href={"tel:" + customer.phone} className="ui-press whitespace-nowrap text-sm text-brand tabular-nums">{formatPhoneTR(customer.phone)}</a>
           </div>
           {outstanding.length > 0 && (
             <button type="button" onClick={startPayment}
               aria-expanded={outstanding.length > 1 ? choosing : undefined}
-              className={buttonClass("primary") + " ml-auto shrink-0"}>
-              <Plus className="size-4" />Ödeme Ekle
+              className={buttonClass("primary") + " shrink-0 max-sm:px-3"}>
+              <Plus className="size-4" />Ödeme<span className="hidden sm:inline"> Ekle</span>
+            </button>
+          )}
+          {onEdit && (
+            <button type="button" onClick={onEdit} title="Müşteriyi düzenle" aria-label={customer.full_name + " kaydını düzenle"}
+              className={"ui-press grid size-10 shrink-0 place-items-center rounded-full bg-page hover:bg-line-soft" + ""}>
+              <Edit3 className="size-4" />
+            </button>
+          )}
+          {onDelete && (
+            <button type="button" onClick={onDelete} title="Müşteriyi sil" aria-label={customer.full_name + " kaydını sil"}
+              className="ui-press grid size-10 shrink-0 place-items-center rounded-full bg-page text-danger hover:bg-red-50">
+              <Trash2 className="size-4" />
             </button>
           )}
           <button type="button" onClick={() => dialog.current?.close()} aria-label="Detayı kapat"

@@ -346,3 +346,15 @@ export function ListSkeleton({ rows = 5, label = "Yükleniyor" }: { rows?: numbe
     </div>
   );
 }
+
+/** Numaralı adım başlığı (formlar ve adım adım ekranlar). */
+export function StepTitle({ n, children }: { n: number; children: React.ReactNode }) {
+  return (
+    <span className="flex items-center gap-2 text-sm font-bold text-ink">
+      <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-sage text-xs font-extrabold text-brand tabular-nums">
+        {n}
+      </span>
+      {children}
+    </span>
+  );
+}

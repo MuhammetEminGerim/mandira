@@ -3,18 +3,14 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import {
-  Clock3,
-  Edit3,
-  Info,
-  Phone,
+  ChevronRight,
   PieChart,
   Plus,
   Search,
-  Trash2,
   X,
 } from "lucide-react";
 import { usePanel } from "@/components/panel-context";
-import { Skeleton } from "@/components/ui";
+import { buttonClass, Skeleton } from "@/components/ui";
 import { useFeedback } from "@/components/feedback";
 import {
   getCustomerKind,
@@ -36,21 +32,25 @@ interface CustomerFormState {
 
 type CustomerTab = "all" | "bekleyen" | "deleted" | CustomerKind;
 
-function PaymentProgress({ sales }: { sales: { agreed_price: number; paid_amount: number }[] }) {
+type SortMode = "yeni" | "borc" | "az";
+const PAGE_SIZE = 25;
+
+function PaymentCell({ sales }: { sales: { agreed_price: number; paid_amount: number }[] }) {
   const total = sales.reduce((sum, sale) => sum + sale.agreed_price, 0);
   const paid = sales.reduce((sum, sale) => sum + sale.paid_amount, 0);
-  if (!total) return <span className="text-xs text-slate-500">—</span>;
-  const settled = paid >= total;
-  const percent = settled ? 100 : Math.floor(paid * 100 / total);
-  return <div className="space-y-1.5">
-    <div className="flex justify-between text-xs font-semibold">
-      <span className={settled ? "text-emerald-800" : "text-amber-800"}>{settled ? "Ödendi" : paid ? "Kısmi ödeme" : "Ödeme bekliyor"}</span>
-      <span>%{percent}</span>
-    </div>
-    <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
-      <div className={settled ? "h-full bg-emerald-700" : "h-full bg-amber-500"} style={{ width: percent + "%" }} />
-    </div>
-  </div>;
+  if (!total) return <span className="text-xs text-ink-muted">—</span>;
+  const remaining = Math.max(0, total - paid);
+  const percent = remaining === 0 ? 100 : Math.floor((paid * 100) / total);
+  return (
+    <span className="block min-w-0 text-right lg:text-left">
+      <span className={`block text-sm font-bold tabular-nums ${remaining ? "text-danger" : "text-emerald-700"}`}>
+        {remaining ? "Kalan " + formatCurrency(remaining) : "Ödendi"}
+      </span>
+      <span className="mt-1 block h-1 w-full overflow-hidden rounded-full bg-line-soft lg:max-w-32">
+        <span className={`block h-full ${remaining ? "bg-pending" : "bg-emerald-600"}`} style={{ width: percent + "%" }} />
+      </span>
+    </span>
+  );
 }
 
 function emptyCustomerForm(): CustomerFormState {
@@ -62,25 +62,18 @@ function emptyCustomerForm(): CustomerFormState {
   };
 }
 
-function kindBadgeClass(kind: CustomerKind): string {
-  switch (kind) {
-    case "hisse":
-      return "border-share/25 bg-share-soft text-share-ink";
-    case "tam":
-      return "border-emerald-200 bg-emerald-50 text-emerald-900";
-    case "karma":
-      return "border-amber-200 bg-amber-50 text-amber-900";
-    case "yok":
-      return "border-red-200 bg-red-50 text-red-800";
-  }
-}
-
 export default function MusterilerPage() {
   const { snapshot, loading, refresh } = usePanel();
   const { confirm, alert, toast } = useFeedback();
-  const [search, setSearch] = useState("");
+  const [search, setSearchRaw] = useState("");
+  const [sort, setSortRaw] = useState<SortMode>("yeni");
+  const [limit, setLimit] = useState(PAGE_SIZE);
+  // Arama, sekme veya sıralama değişince liste yeniden ilk 25'ten başlar
+  const setSearch = (v: string) => { setSearchRaw(v); setLimit(PAGE_SIZE); };
+  const setSort = (v: SortMode) => { setSortRaw(v); setLimit(PAGE_SIZE); };
   const [detailId, setDetailId] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<CustomerTab>("all");
+  const [activeTab, setActiveTabRaw] = useState<CustomerTab>("all");
+  const setActiveTab = (v: CustomerTab) => { setActiveTabRaw(v); setLimit(PAGE_SIZE); };
   const [modalOpen, setModalOpen] = useState(false);
   const [form, setForm] = useState<CustomerFormState>(emptyCustomerForm);
   const [saving, setSaving] = useState(false);
@@ -162,6 +155,21 @@ export default function MusterilerPage() {
     });
   }, [records, activeTab, search]);
 
+  const sortedRows = useMemo(() => {
+    const remainingOf = (row: (typeof visibleRows)[number]) =>
+      row.sales.reduce((sum, s) => sum + Math.max(0, s.agreed_price - s.paid_amount), 0);
+    const list = [...visibleRows];
+    if (sort === "az") {
+      list.sort((a, b) => a.customer.full_name.localeCompare(b.customer.full_name, "tr-TR"));
+    } else if (sort === "borc") {
+      list.sort((a, b) => remainingOf(b) - remainingOf(a));
+    } else {
+      list.sort((a, b) => new Date(b.customer.created_at).getTime() - new Date(a.customer.created_at).getTime());
+    }
+    return list;
+  }, [visibleRows, sort]);
+  const shownRows = sortedRows.slice(0, limit);
+
   const hisseSummary = useMemo(() => {
     const hisseRows = allRows.filter((row) => row.kind === "hisse" || row.kind === "karma");
     let pendingSales = 0;
@@ -221,7 +229,7 @@ export default function MusterilerPage() {
     }
   }
 
-  async function handleDelete(c: Customer) {
+  async function handleDelete(c: Customer): Promise<boolean> {
     const linked = (snapshot?.sales ?? []).filter((s) => s.customer_id === c.id && s.sale_status !== "iptal");
     if (linked.length > 0) {
       await alert({
@@ -230,7 +238,7 @@ export default function MusterilerPage() {
           .map((s) => s.sale_code)
           .join(", ")}).\n\nAktif satış varken müşteri silinemez.`,
       });
-      return;
+      return false;
     }
     const ok = await confirm({
       title: `${c.full_name} listeden silinsin mi?`,
@@ -238,17 +246,18 @@ export default function MusterilerPage() {
       confirmLabel: "Evet, sil",
       tone: "danger",
     });
-    if (!ok) return;
+    if (!ok) return false;
     const res = await fetch(`/api/customers/${c.id}`, { method: "DELETE" });
     const data = (await res.json()) as { error?: string };
     if (!res.ok) {
       toast(data.error || "Müşteri silinemedi.", "error");
-      return;
+      return false;
     }
     toast(c.full_name + " silindi.");
     if (form.id === c.id) setModalOpen(false);
     if (activeTab === "yok" && counts.yok === 1) setActiveTab("all");
     await refresh();
+    return true;
   }
 
   return (
@@ -259,14 +268,14 @@ export default function MusterilerPage() {
             Müşteri Kayıtları
           </h1>
           <p className="mt-1 text-sm text-ink-muted">
-            Hayvan, kesim planı ve ödeme bilgileri için müşteri adına veya Detay düğmesine dokunun.
+            Hayvan, kesim planı, ödeme ve düzenleme için müşterinin satırına dokunun.
           </p>
         </div>
 
         <div className="grid grid-cols-2 gap-2 sm:flex">
           <Link
             href="/panel/satislar?yeni=1&tur=hisse"
-            className="ui-press inline-flex items-center justify-center gap-2 max-sm:gap-1 max-sm:px-1 max-sm:text-xs rounded-xl border border-brand bg-white px-4 py-2.5 text-sm font-semibold text-brand transition-colors duration-150 hover:bg-[#ECFDF3]"
+            className="ui-press inline-flex items-center justify-center gap-2 max-sm:gap-1 max-sm:px-1 max-sm:text-xs rounded-xl border border-brand bg-white px-4 py-2.5 text-sm font-semibold text-brand transition-colors duration-150 hover:bg-sage"
           >
             <PieChart className="h-4 w-4" />
             <span className="whitespace-nowrap">Hisse Satışı <span className="hidden sm:inline">Yap</span></span>
@@ -305,7 +314,7 @@ export default function MusterilerPage() {
                 {tab.label}
                 <span
                   className={`ml-1 text-xs font-semibold tabular-nums sm:ml-1.5 ${
-                    active ? "text-[#BBF7D0]" : "text-[#6B7A72]"
+                    active ? "text-white/75" : "text-ink-muted"
                   }`}
                 >
                   {tab.count}
@@ -313,17 +322,6 @@ export default function MusterilerPage() {
               </button>
             );
           })}
-        </div>
-
-        <div className="relative max-w-md">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Ad, telefon, küpe veya belge no ara..."
-            className="w-full rounded-xl border border-[#C6D2CB] bg-white py-2 pl-9 pr-3 text-sm text-ink placeholder:text-[#6B7A72] focus:border-brand focus:outline-none"
-          />
         </div>
 
         {activeTab === "bekleyen" ? (
@@ -350,6 +348,30 @@ export default function MusterilerPage() {
         ) : null}
       </div>
 
+      <div className="sticky top-14 z-20 -mx-3 flex gap-2 bg-page/95 px-3 py-2 backdrop-blur sm:top-16 sm:-mx-6 sm:px-6">
+        <div className="relative min-w-0 flex-1 sm:max-w-md">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Ad, telefon, küpe veya belge no ara..."
+            aria-label="Müşteri ara"
+            className="w-full rounded-xl border border-line bg-white py-2.5 pl-9 pr-3 text-sm text-ink placeholder:text-ink-muted focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15"
+          />
+        </div>
+        <select
+          value={sort}
+          onChange={(e) => setSort(e.target.value as SortMode)}
+          aria-label="Sıralama"
+          className="w-36 shrink-0 rounded-xl border border-line bg-white px-2.5 py-2.5 text-sm font-medium text-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15 sm:w-44"
+        >
+          <option value="yeni">Son eklenen</option>
+          <option value="borc">Borcu olan önce</option>
+          <option value="az">A–Z</option>
+        </select>
+      </div>
+
       <div className="overflow-hidden ui-card">
         {loading ? (
           <div className="space-y-3 p-4" aria-busy="true" aria-label="Yükleniyor">{[0, 1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-14" />)}</div>
@@ -362,76 +384,74 @@ export default function MusterilerPage() {
                 : "Bu listede müşteri kaydı bulunamadı."}
           </div>
         ) : (
+          <>
           <ul className="divide-y divide-line-soft">
-            <li className="hidden gap-3 border-l-4 border-transparent bg-slate-50 px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-600 lg:grid lg:grid-cols-[1fr_1fr_0.8fr_1.3fr]">
-              <span>Müşteri / Telefon</span><span>Hayvan / Satış</span><span>Ödeme</span><span className="text-right">İşlemler</span>
+            <li className="hidden gap-3 bg-page px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wide text-ink-muted lg:grid lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1.4fr)_minmax(0,1fr)_7rem]">
+              <span>Müşteri</span><span>Satış</span><span>Ödeme</span><span />
             </li>
-            {visibleRows.map(({ customer, sales, pendingShareSales }) => (
-              <li key={customer.id} className={`grid gap-3 border-l-4 px-4 py-3 text-sm lg:grid-cols-[1fr_1fr_0.8fr_1.3fr] lg:items-center ${
-                pendingShareSales.length ? "border-amber-500 bg-amber-50/60" : "border-transparent hover:bg-page/60"
+            {shownRows.map(({ customer, sales, pendingShareSales }) => (
+              <li key={customer.id} className={`flex items-center gap-2 border-l-4 pr-3 ${
+                pendingShareSales.length ? "border-pending bg-pending-soft/50" : "border-transparent"
               }`}>
-                <div className="min-w-0">
-                  <span aria-hidden className="float-left mr-2 mt-1 hidden size-9 place-items-center rounded-full bg-emerald-50 text-xs font-bold text-emerald-800 xl:grid">
-                    {customer.full_name.split(/\s+/).slice(0, 2).map(n => n[0]).join("").toLocaleUpperCase("tr")}
+                <button type="button" onClick={() => setDetailId(customer.id)}
+                  aria-label={customer.full_name + " detayını aç"}
+                  className="group grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 py-2.5 pl-3 text-left transition-colors hover:bg-page/70 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1.4fr)_minmax(0,1fr)] lg:pl-4">
+                  <span className="min-w-0">
+                    <span className="block truncate font-bold text-ink group-hover:text-brand">{customer.full_name}</span>
+                    <span className="block text-xs tabular-nums text-ink-muted">{formatPhoneTR(customer.phone)}</span>
                   </span>
-                  <button type="button" onClick={() => setDetailId(customer.id)}
-                    className="ui-press block break-words text-left text-base font-bold hover:text-brand hover:underline">
-                    {customer.full_name}
-                  </button>
-                  <a href={"tel:" + customer.phone} className="ui-press mt-1 inline-flex items-center gap-1.5 whitespace-nowrap font-semibold tabular-nums text-brand hover:underline">
-                    <Phone className="size-3.5" />{formatPhoneTR(customer.phone)}
-                  </a>
-                </div>
-                <div className="space-y-2">
-                  {customer.archived_at ? <span className="text-xs font-medium text-slate-600">Silindi · {new Date(customer.archived_at).toLocaleDateString("tr-TR")}</span> : !sales.length && <span className="text-ink-muted">Aktif satış yok</span>}
-                  {sales.map((sale) => (
-                    <div key={sale.id} className="space-y-1">
-                      {!sale.animal && (
-                        <span className="flex items-center gap-1.5 font-bold text-amber-900">
-                          <Clock3 className="size-4 text-amber-700" />Hayvan ataması bekliyor
-                        </span>
-                      )}
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className={`rounded-md border px-2 py-1 text-xs font-bold ${kindBadgeClass(sale.sale_type)}`}>
-                          {sale.sale_type === "tam" ? "Tam Kurban" : sale.share_count + " hisse" + (sale.share_unit_price ? " × " + formatCurrency(sale.share_unit_price) : "")}
-                        </span>
-                        {sale.animal && <span className="font-medium">{sale.animal.ear_tag_no}</span>}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-                <PaymentProgress sales={sales} />
-                <div className="flex flex-wrap items-center gap-2 text-xs font-semibold lg:justify-end">
-                  {pendingShareSales.length > 0 && (
-                    <Link href={"/panel/hisse-atama?saleId=" + pendingShareSales[0].id}
-                      className="ui-press inline-flex h-10 items-center gap-1.5 rounded-lg bg-amber-700 px-3 text-white hover:bg-amber-800">
-                      <PieChart className="size-4" />Hisse Ata
-                    </Link>
-                  )}
-                  <button type="button" onClick={() => setDetailId(customer.id)}
-                    className="ui-press inline-flex h-10 items-center gap-1 rounded-lg bg-brand px-3 text-white hover:bg-brand-hover">
-                    <Info className="size-4" />Detay
-                  </button>
-                  {!customer.archived_at && <>
-                  <button type="button" onClick={() => openEdit(customer)}
-                    title="Düzenle" aria-label={customer.full_name + " kaydını düzenle"} className="ui-press inline-flex h-10 items-center justify-center gap-1 rounded-lg border border-line bg-white px-2.5">
-                    <Edit3 className="size-4" /><span className="hidden sm:inline">Düzenle</span>
-                  </button>
-                  <button type="button" onClick={() => handleDelete(customer)} title="Müşteriyi sil"
-                    aria-label={customer.full_name + " kaydını sil"} className="ui-press grid size-10 place-items-center rounded-lg border border-red-100 bg-white text-red-700 hover:bg-red-50">
-                    <Trash2 className="size-4" />
-                  </button>
-                  </>}
-                </div>
+                  <span className="col-start-1 row-start-2 flex min-w-0 flex-wrap items-center gap-1.5 lg:col-start-auto lg:row-start-auto">
+                    {customer.archived_at ? (
+                      <span className="text-xs text-ink-muted">Silindi · {new Date(customer.archived_at).toLocaleDateString("tr-TR")}</span>
+                    ) : !sales.length ? (
+                      <span className="text-xs text-ink-muted">Aktif satış yok</span>
+                    ) : null}
+                    {sales.slice(0, 2).map((sale) => (
+                      <span key={sale.id} className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-semibold tabular-nums ${
+                        sale.sale_type === "tam" ? "bg-earth-soft text-earth-ink" : "bg-share-soft text-share-ink"
+                      }`}>
+                        {sale.sale_type === "tam" ? "Tam Kurban" : sale.share_count + " Hisse" + (sale.share_unit_price ? " · " + formatCurrency(sale.share_unit_price) : "")}
+                        {sale.animal ? <span className="font-medium opacity-80">· {sale.animal.ear_tag_no}</span> : null}
+                      </span>
+                    ))}
+                    {sales.length > 2 ? <span className="text-[11px] font-semibold text-ink-muted">+{sales.length - 2}</span> : null}
+                    {pendingShareSales.length > 0 ? (
+                      <span className="rounded-md bg-pending-soft px-1.5 py-0.5 text-[11px] font-bold text-pending-ink ring-1 ring-pending/30">Atama bekliyor</span>
+                    ) : null}
+                  </span>
+                  <span className="row-span-2 self-center lg:row-span-1">
+                    <PaymentCell sales={sales} />
+                  </span>
+                </button>
+                {pendingShareSales.length > 0 ? (
+                  <Link href={"/panel/hisse-atama?saleId=" + pendingShareSales[0].id}
+                    className="ui-press inline-flex h-9 shrink-0 items-center gap-1 rounded-lg bg-pending px-2.5 text-xs font-bold text-white hover:bg-amber-700">
+                    <PieChart className="size-3.5" /><span className="hidden sm:inline">Hisse Ata</span>
+                  </Link>
+                ) : (
+                  <span className="hidden w-[5.6rem] shrink-0 lg:block" aria-hidden />
+                )}
+                <ChevronRight className="size-4 shrink-0 text-ink-muted" aria-hidden />
               </li>
             ))}
           </ul>
+          {sortedRows.length > shownRows.length ? (
+            <div className="border-t border-line-soft p-3 text-center">
+              <button type="button" onClick={() => setLimit((n) => n + PAGE_SIZE)} className={buttonClass("secondary")}>
+                {Math.min(PAGE_SIZE, sortedRows.length - shownRows.length)} müşteri daha göster{" "}
+                <span className="font-normal text-ink-muted">({sortedRows.length - shownRows.length} kaldı)</span>
+              </button>
+            </div>
+          ) : null}
+          </>
         )}
       </div>
 
       {detail && (
         <CustomerDetails customer={detail.customer} sales={detail.history}
-          activity={snapshot?.activity} onClose={() => setDetailId(null)} />
+          activity={snapshot?.activity} onClose={() => setDetailId(null)}
+          onEdit={detail.customer.archived_at ? undefined : () => { const c = detail.customer; setDetailId(null); openEdit(c); }}
+          onDelete={detail.customer.archived_at ? undefined : async () => { if (await handleDelete(detail.customer)) setDetailId(null); }} />
       )}
 
       {modalOpen ? (

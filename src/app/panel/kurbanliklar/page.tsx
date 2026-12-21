@@ -368,7 +368,7 @@ function KurbanliklarContent() {
                   <td className="animal-actions"><div className="flex items-center justify-end gap-2">
                     <div className="flex flex-col items-end max-lg:mr-auto max-lg:flex-row max-lg:flex-wrap max-lg:items-center">
                       {a.active_sales_count > 0 && salesToggle(a)}
-                      {!sold && <Link href={href} className="ui-press inline-flex min-h-9 items-center rounded-lg px-2.5 text-xs font-bold text-brand hover:bg-sage">{shared ? "Hisse ata" : "Satış yap"}</Link>}
+                      {!sold && <Link href={href} className="ui-press inline-flex min-h-9 items-center rounded-lg px-2.5 text-xs font-bold text-brand hover:bg-sage">{shared ? "Hisse Ata" : "Satış yap"}</Link>}
                     </div>
                     <button type="button" aria-label={a.ear_tag_no + " düzenle"} onClick={() => openEditModal(a)} className="ui-press rounded-lg border border-line p-2 hover:bg-page"><Edit3 className="size-4" /></button>
                     <button type="button" aria-label={a.ear_tag_no + " sil"} disabled={deletingId === a.id} onClick={() => handleDeleteAnimal(a)} className="ui-press rounded-lg border border-red-100 p-2 text-danger hover:bg-red-50 disabled:opacity-50"><Trash2 className="size-4" /></button>
