@@ -52,7 +52,7 @@ export async function readActivity(snapshot: AdminSnapshot) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") console.error("Hareketler okunamadı", error);
   }
   // Günlük devreye girmeden önce oluşturulmuş kayıtları da göster.
-  const known = new Set(events.map(e => e.source_id));
+  const known = new Set(events.filter(e => e.title !== "Hayvan düzenlendi" && e.title !== "Tartım eklendi").map(e => e.source_id));
   for (const event of snapshot.activity ?? []) {
     // Yerel geçmişte yalnızca günlüğe daha önce yazılmamış ilk ödemeyi ekle.
     if (event.id === event.source_id && known.has(event.id)) continue;
@@ -61,7 +61,7 @@ export async function readActivity(snapshot: AdminSnapshot) {
   for (const event of snapshot.activity ?? []) known.add(event.source_id);
   for (const a of snapshot.animals) if (!known.has(a.id))
     events.push({ id: a.id, created_at: a.created_at, actor: "", title: "Hayvan eklendi", detail: a.ear_tag_no });
-  for (const c of snapshot.customers) if (!known.has(c.id))
+  for (const c of [...snapshot.customers, ...(snapshot.archived_customers ?? [])]) if (!known.has(c.id))
     events.push({ id: c.id, created_at: c.created_at, actor: "", title: "Müşteri eklendi", detail: c.full_name });
   for (const s of snapshot.sales) {
     if (!known.has(s.id)) events.push({ id: s.id, created_at: s.created_at, actor: s.created_by_name ?? "",

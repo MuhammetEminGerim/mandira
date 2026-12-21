@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { CheckCircle2, Info, PieChart, Undo2 } from "lucide-react";
+import { CheckCircle2, PieChart, Undo2 } from "lucide-react";
 import { usePanel } from "@/components/panel-context";
 import { formatCurrency, formatPhoneTR } from "@/lib/format";
 import type { AnimalWithOccupancy, SaleWithDetails } from "@/types/mandira";
@@ -68,12 +68,12 @@ function HisseAtamaContent() {
 
   // Eski satışlarda hisse tipi bulunmayabilir. Atama kaldırılınca bu kayıtlar da erişilebilir kalır.
   const tiers = useMemo(() => {
-    const options: { price: number | null; target_meat_kg: number | null }[] =
+    const options: { price: number | null }[] =
       [...(snapshot?.settings.share_tiers ?? [])];
     for (const sale of activeShareSales) {
       const price = sale.share_unit_price;
       if ((!sale.animal_id || price != null) && !options.some((t) => t.price === price)) {
-        options.push({ price, target_meat_kg: null });
+        options.push({ price });
       }
     }
     return options;
@@ -191,7 +191,6 @@ function HisseAtamaContent() {
   const highlightedAnimal =
     animals.find((a) => a.id === targetAnimalId) ?? null;
 
-  const tierInfo = tiers.find((t) => t.price === tier) ?? null;
 
   // Mobilde müşteri seçilince kurbanlık listesine kaydır
   useEffect(() => {
@@ -338,13 +337,6 @@ function HisseAtamaContent() {
           })}
         </div>
 
-        {tierInfo?.target_meat_kg ? (
-          <p className="inline-flex items-center gap-1.5 text-xs text-[#4E5D55]">
-            <Info className="h-3.5 w-3.5 text-[#14532D]" />
-            Bu tipte hisse başı yaklaşık {tierInfo.target_meat_kg} kg et
-            hedeflenir
-          </p>
-        ) : null}
       </div>
 
       {message ? (
@@ -380,7 +372,7 @@ function HisseAtamaContent() {
             {highlightedAnimal && !selectedGroup ? (
               <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900">
                 Küpe {highlightedAnimal.ear_tag_no} kurbanlığı seçildi.
-                Yerleştirmek için soldan bir müşteri seçin.
+                Yerleştirmek için bir müşteri seçin.
               </p>
             ) : null}
 
@@ -466,12 +458,12 @@ function HisseAtamaContent() {
                 </span>
               ) : highlightedAnimal ? (
                 <span className="ml-1.5 font-medium text-amber-800">
-                  · Küpe {highlightedAnimal.ear_tag_no} seçildi, soldan müşteri
+                  · Küpe {highlightedAnimal.ear_tag_no} seçildi, müşteri
                   seçin
                 </span>
               ) : (
                 <span className="ml-1.5 font-medium text-[#4E5D55]">
-                  · önce soldan bir müşteri seçin
+                  · önce bir müşteri seçin
                 </span>
               )}
             </h2>
@@ -542,10 +534,6 @@ function AnimalCard({
   onAssign: (animalId: string) => void;
   onUnassign: (sales: SaleWithDetails[]) => void;
 }) {
-  const perShareMeat =
-    animal.estimated_meat_kg && animal.total_shares > 0
-      ? Math.round((animal.estimated_meat_kg / animal.total_shares) * 10) / 10
-      : null;
   const fits =
     selectedShareCount !== null &&
     selectedShareCount <= animal.available_shares;
@@ -610,11 +598,7 @@ function AnimalCard({
           </div>
           <div className="text-xs text-[#4E5D55] tabular-nums">
             {animal.breed}
-            {animal.live_weight_kg ? ` · Canlı ${animal.live_weight_kg} kg` : ""}
-            {animal.estimated_meat_kg
-              ? ` · Karkas ${animal.estimated_meat_kg} kg`
-              : ""}
-            {perShareMeat ? ` · Hisse başı ~${perShareMeat} kg` : ""}
+            {animal.live_weight_kg ? ` · Canlı ağırlık ${animal.live_weight_kg} kg` : ""}
           </div>
           {animal.share_tier_price == null ? (
             <div className="mt-1 text-xs font-medium text-amber-800">

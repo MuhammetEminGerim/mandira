@@ -20,7 +20,14 @@ export type SaleStatus = "aktif" | "tamamlandi" | "iptal";
 export type PaymentMethod = "nakit" | "iban_havale" | "kredi_karti";
 export type PaymentType = "kapora" | "ara_odeme" | "kalan_tahsilat";
 
+export interface Weighing {
+  date: string | null;
+  kg: number;
+}
+
 export interface Animal {
+  extra_photos?: string[];
+  weighings?: Weighing[];
   id: string;
   ear_tag_no: string;
   species: AnimalSpecies;
@@ -55,6 +62,7 @@ export interface AnimalWithOccupancy extends Animal {
 }
 
 export interface Customer {
+  archived_at?: string | null;
   id: string;
   full_name: string;
   phone: string;
@@ -65,6 +73,7 @@ export interface Customer {
 }
 
 export interface Payment {
+  recorded_at?: string | null;
   id: string;
   sale_id: string;
   amount: number;
@@ -76,6 +85,7 @@ export interface Payment {
 }
 
 export interface Sale {
+  archived_animal?: Animal | null;
   id: string;
   sale_code: string;
   sale_type: SaleType;
@@ -174,7 +184,12 @@ export interface DashboardSummary {
   live_delivery_count: number;
 }
 
+export type ArchivedSale = Pick<Sale, "id" | "customer_id" | "sale_code" | "sale_type" |
+  "share_count" | "agreed_price" | "created_at" | "created_by_name"> & { payments: Payment[] };
+
 export interface PanelActivity {
+  payment_change?: { before: Payment; after: Payment | null } | null;
+  removed_sale?: ArchivedSale | null;
   id: string;
   created_at: string;
   actor: string;
@@ -184,6 +199,7 @@ export interface PanelActivity {
 }
 
 export interface AdminSnapshot {
+  archived_customers?: Customer[];
   activity?: PanelActivity[];
   animals: AnimalWithOccupancy[];
   customers: Customer[];
@@ -218,7 +234,6 @@ export interface PublicInquiryRecord {
   species: AnimalSpecies | null;
   breed: string | null;
   live_weight_kg: number | null;
-  estimated_meat_kg: number | null;
   photo_url: string | null;
   slaughter_day: number | null;
   slaughter_order_no: number | null;

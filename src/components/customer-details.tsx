@@ -1,135 +1,210 @@
 "use client";
 
-import { PaymentActions } from "@/components/payment-dialog";
-import { useEffect, useRef } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { X } from "lucide-react";
-import { formatCurrency, formatPhoneTR, formatDateTR, PAYMENT_METHOD_LABELS, PAYMENT_TYPE_LABELS } from "@/lib/format";
+import { ChevronDown, Plus, X } from "lucide-react";
+import { usePanel } from "@/components/panel-context";
+import { PaymentActions, PaymentDialog } from "@/components/payment-dialog";
+import { customerLedger } from "@/lib/customer-ledger";
+import { formatCurrency, formatPhoneTR, formatDateTR, formatDateTimeTR, PAYMENT_METHOD_LABELS, PAYMENT_TYPE_LABELS } from "@/lib/format";
 import { DELIVERY_TYPE_LABELS } from "@/lib/slaughter-schedule";
-import type { Customer, SaleWithDetails } from "@/types/mandira";
+import type { Customer, PanelActivity, Payment, SaleWithDetails } from "@/types/mandira";
 
-export function CustomerDetails({ customer, sales, onClose }: {
+type Row = ReturnType<typeof customerLedger>["rows"][number];
+
+function paymentSummary(p: Payment) {
+  return [formatDateTR(p.paid_at), formatCurrency(p.amount), PAYMENT_METHOD_LABELS[p.payment_method], p.note]
+    .filter(Boolean).join(" · ");
+}
+
+function MovementDetails({ row }: { row: Row }) {
+  const { current, payment, changes, sale, removal } = row;
+  if (!payment) {
+    const animal = current?.animal;
+    return <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="space-y-1">
+        <p>{formatDateTimeTR(sale.created_at)}{sale.created_by_name && " · Kaydeden " + sale.created_by_name}</p>
+        {current && <>
+          <p>{animal && [animal.breed, animal.live_weight_kg && animal.live_weight_kg + " kg canlı ağırlık"].filter(Boolean).join(" · ")}
+            {current.share_unit_price ? " · " + formatCurrency(current.share_unit_price) + " / hisse" : ""}</p>
+          <p>{DELIVERY_TYPE_LABELS[current.delivery_type]}
+            {animal && current.delivery_type !== "canli_teslim" && " · " + animal.slaughter_day + ". gün · Sıra " +
+              (animal.slaughter_order_no ? animal.slaughter_order_no + " · " + current.computed_slaughter_time : "belirlenmedi")}
+          </p>
+          {!row.excluded && <p>Bu satışta ödenen <b>{formatCurrency(current.paid_amount)}</b> · Kalan <b>{formatCurrency(current.remaining_amount)}</b></p>}
+        </>}
+        {removal && <p>Silindi · {formatDateTimeTR(removal.created_at)} · {removal.actor}</p>}
+      </div>
+      {current && !row.excluded && <Link className="font-semibold text-emerald-800 underline" href={"/belge/" + sale.id}>PDF Belge</Link>}
+    </div>;
+  }
+  return <div className="space-y-2">
+    <div className="flex flex-wrap gap-x-5 gap-y-1">
+      <p>Tahsilat tarihi <strong>{formatDateTR(payment.paid_at)}</strong></p>
+      <p>Sisteme giriş <strong>{payment.recorded_at ? formatDateTimeTR(payment.recorded_at) : "Bilinmiyor"}</strong></p>
+      <p>Kaydeden <strong>{payment.received_by || "Bilinmiyor"}</strong></p>
+    </div>
+    {payment.note && <p className="break-words">{payment.note}</p>}
+    {changes.map(event => {
+      const change = event.payment_change!;
+      return <div key={event.id} className="space-y-1 border-t border-[#DCE3DF] pt-2">
+        <p className="font-semibold">{change.after ? "Düzeltme" : "Silme"} · {formatDateTimeTR(event.created_at)} · {event.actor}</p>
+        <p className="break-words text-slate-600">{change.after ? "Önceki" : "Silinen"} · {paymentSummary(change.before)}</p>
+        {change.after && <p className="break-words text-emerald-800">Yeni · {paymentSummary(change.after)}</p>}
+      </div>;
+    })}
+    {!row.excluded && current && <PaymentActions payment={payment} sale={current}/>}
+  </div>;
+}
+
+export function CustomerDetails({ customer, sales, activity = [], onClose }: {
   customer: Customer;
   sales: SaleWithDetails[];
+  activity?: PanelActivity[];
   onClose: () => void;
 }) {
+  const { refresh } = usePanel();
   const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    dialog.current?.showModal();
-  }, []);
+  const [open, setOpen] = useState<string | null>(null);
+  const [choosing, setChoosing] = useState(false);
+  const [paymentSale, setPaymentSale] = useState<SaleWithDetails | null>(null);
+  const [notice, setNotice] = useState("");
+  const outstanding = sales.filter(s =>
+    s.customer_id === customer.id && s.sale_status !== "iptal" && s.remaining_amount > 0
+  );
 
-  const amounts = [
-    { key: "agreed_price", label: "Satış tutarı" },
-    { key: "paid_amount", label: "Ödenen" },
-    { key: "remaining_amount", label: "Kalan" },
-  ] as const;
+  function startPayment() {
+    setNotice("");
+    if (outstanding.length === 1) {
+      setPaymentSale(outstanding[0]);
+    } else {
+      setChoosing(!choosing);
+      dialog.current?.scrollTo({ top: 0 });
+    }
+  }
+
+  useEffect(() => { dialog.current?.showModal(); }, []);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(""), 4500);
+    return () => clearTimeout(timer);
+  }, [notice]);
+  const { rows, total, paid, remaining, reconciled } = customerLedger(customer.id, sales, activity);
 
   return (
     <dialog ref={dialog} onClose={onClose} aria-labelledby="customer-title"
-      onClick={(event) => {
-        if (event.target === event.currentTarget) dialog.current?.close();
-      }}
-      className="m-auto max-h-[90dvh] w-[95vw] max-w-5xl overflow-y-auto rounded-2xl bg-white text-[#111915] shadow-xl backdrop:bg-black/50">
+      onClick={e => { if (e.target === e.currentTarget) dialog.current?.close(); }}
+      className="m-auto max-h-[92dvh] w-[96vw] max-w-5xl overflow-y-auto rounded-2xl bg-white text-[#111915] shadow-xl backdrop:bg-black/50">
       <div>
-        <header className="sticky top-0 flex items-center justify-between gap-3 border-b border-[#DCE3DF] bg-white p-4 sm:px-6">
+        <header className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-[#DCE3DF] bg-white px-4 py-3 sm:px-6">
           <div>
             <h2 id="customer-title" className="text-lg font-extrabold">{customer.full_name}</h2>
             <a href={"tel:" + customer.phone} className="text-sm text-[#14532D]">{formatPhoneTR(customer.phone)}</a>
           </div>
+          {outstanding.length > 0 && (
+            <button type="button" onClick={startPayment}
+              aria-expanded={outstanding.length > 1 ? choosing : undefined}
+              className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#14532D] px-3 py-2.5 text-xs font-bold text-white hover:bg-[#0F3F22] sm:text-sm">
+              <Plus className="size-4" />Ödeme Ekle
+            </button>
+          )}
           <button type="button" onClick={() => dialog.current?.close()} aria-label="Detayı kapat"
-            className="rounded-full bg-[#F6F8F7] p-2.5 hover:bg-[#EDF2EF]">
-            <X className="size-5" />
-          </button>
+            className="rounded-full bg-[#F6F8F7] p-2.5 hover:bg-[#EDF2EF]"><X className="size-5"/></button>
         </header>
-        <div className="space-y-4 p-4 sm:p-6">
+        <div className="space-y-4 p-3 sm:p-6">
+          {paymentSale && (
+            <PaymentDialog sale={paymentSale} onClose={() => setPaymentSale(null)}
+              onSaved={async () => {
+                setPaymentSale(null);
+                setOpen(null);
+                dialog.current?.scrollTo({ top: 0 });
+                setNotice(paymentSale.sale_code + " · Ödeme kaydedildi.");
+                await refresh();
+              }}/>
+          )}
+          {notice && <p role="status" className="rounded-lg bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-800">{notice}</p>}
+          {choosing && outstanding.length > 1 && (
+            <section className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3">
+              <div className="mb-2 flex items-center justify-between gap-2 text-sm">
+                <h3 className="font-bold">Ödeme hangi satışa ait?</h3>
+                <button type="button" onClick={() => setChoosing(false)} className="p-1 text-xs font-semibold text-emerald-900">Vazgeç</button>
+              </div>
+              <div className="grid max-h-64 gap-2 overflow-y-auto">
+                {outstanding.map(sale => (
+                  <button key={sale.id} type="button" onClick={() => { setChoosing(false); setPaymentSale(sale); }}
+                    className="flex items-center justify-between gap-3 rounded-lg border border-[#DCE3DF] bg-white p-3 text-left text-sm hover:border-emerald-700">
+                    <span>
+                      <strong>{sale.sale_type === "hisse" ? sale.share_count + " hisse" +
+                        (sale.share_unit_price ? " × " + formatCurrency(sale.share_unit_price) : "") : "Tam Kurban"}</strong>
+                      <span className="mt-1 block text-xs text-[#4E5D55]">{sale.animal?.ear_tag_no ?? "Atama bekliyor"} · {sale.sale_code}</span>
+                    </span>
+                    <span className="shrink-0 text-right text-xs text-[#4E5D55]">Kalan
+                      <strong className="block text-sm text-emerald-900 tabular-nums">{formatCurrency(sale.remaining_amount)}</strong>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
           {customer.notes && <p className="break-words text-sm text-[#4E5D55]">{customer.notes}</p>}
-          {!sales.length ? <p>İptal edilmemiş satış kaydı yok.</p> : (
-            <table className="block w-full text-left text-sm lg:table">
-              <caption className="mb-3 block text-left font-bold lg:table-caption">Satış ve kesim bilgileri</caption>
-              <thead className="hidden bg-[#EDF2EF] text-xs text-[#4E5D55] lg:table-header-group">
+          <dl className="grid grid-cols-3 divide-x divide-[#DCE3DF] rounded-xl bg-[#F6F8F7] py-3 text-center tabular-nums">
+            {[["Satış",total,""],["Tahsil edilen",paid,"text-emerald-800"],["Kalan borç",remaining,remaining ? "text-red-700" : "text-emerald-800"]].map(([label,value,tone]) =>
+              <div className="px-1" key={label}>
+                <dt className="text-xs text-[#4E5D55]">{label}</dt>
+                <dd className={"mt-1 text-xs font-extrabold sm:text-xl " + tone}>{formatCurrency(Number(value))}</dd>
+              </div>)}
+          </dl>
+          <div>
+            <h3 className="font-bold">Hesap hareketleri</h3>
+            <p className="mt-1 text-xs text-[#4E5D55]">Satış ve kesim bilgileri veya ödeme geçmişi için ilgili satırı açın.</p>
+          </div>
+          {!reconciled && <p role="alert" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Kayıtlı tahsilatlar ile satış toplamları uyuşmuyor. Hareket bakiyelerini kontrol edin.</p>}
+          {!rows.length ? <p className="text-sm">Henüz hesap hareketi yok.</p> : (
+            <table aria-label="Hesap hareketleri" className="block w-full text-left text-sm tabular-nums md:table">
+              <thead className="hidden bg-[#EDF2EF] text-xs text-[#4E5D55] md:table-header-group">
                 <tr className="[&>th]:p-3">
-                  <th>Hayvan ve belge</th>
-                  <th>Satış türü</th>
-                  <th>Hizmet ve kesim sırası</th>
-                  {amounts.map(({ key, label }) => <th key={key} className="text-right">{label}</th>)}
+                  <th>Tarih</th><th>İşlem / Satış</th><th>Yöntem</th>
+                  <th className="text-right">Tutar</th><th className="text-right">Kalan borç</th><th aria-label="Detay"/>
                 </tr>
               </thead>
-              <tbody className="block space-y-3 lg:table-row-group">
-                {sales.map((sale) => {
-                  const animal = sale.animal;
-                  const shared = sale.sale_type === "hisse";
-                  return (
-                    <tr key={sale.id} className="block rounded-xl border border-[#DCE3DF] p-3 lg:table-row lg:border-x-0 lg:[&>td]:p-3">
-                      <td className="block lg:table-cell">
-                        <strong>{animal?.ear_tag_no ?? "Atama bekliyor"}</strong>
-                        {animal && <div>{animal.breed}{animal.live_weight_kg ? " · " + animal.live_weight_kg + " kg" : ""}</div>}
-                        <Link className="text-xs font-semibold text-[#14532D] underline" href={"/belge/" + sale.id}>{sale.sale_code}</Link>
+              <tbody className="block md:table-row-group">
+                {rows.map(row => {
+                  const { sale, payment, current, excluded, changes } = row;
+                  const key = payment ? "payment-" + payment.id : "sale-" + sale.id;
+                  const expanded = open === key;
+                  const title = payment ? PAYMENT_TYPE_LABELS[payment.payment_type] :
+                    sale.sale_type === "hisse" ? sale.share_count + " hisse satışı" : "Tam kurban satışı";
+                  const tag = current?.animal?.ear_tag_no ?? (current && !payment ? "Atama bekliyor" : "");
+                  const toggle = () => setOpen(expanded ? null : key);
+                  return <Fragment key={key}>
+                    <tr onClick={toggle} className={"grid cursor-pointer grid-cols-[1fr_auto_1.5rem] items-center gap-x-2 border-b border-[#EDF2EF] py-3 hover:bg-[#F6F8F7] md:table-row md:[&>td]:p-3 " + (expanded ? "bg-[#F6F8F7]" : "")}>
+                      <td className="text-xs text-[#4E5D55]">{formatDateTR(row.date)}</td>
+                      <td className="col-start-1 row-start-2">
+                        <button type="button" aria-expanded={expanded} onClick={e => {e.stopPropagation();toggle();}}
+                          className="text-left font-bold hover:underline">{title}</button>
+                        {excluded ? <span className="ml-2 inline-block rounded-md bg-red-50 px-2 py-1 text-xs font-semibold text-red-800">{excluded}</span>
+                          : !!changes.length && <span className="ml-2 inline-block rounded-md bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-900">Düzenlendi</span>}
+                        <p className="mt-1 text-xs text-[#4E5D55]">{[sale.sale_code, tag].filter(Boolean).join(" · ")}</p>
                       </td>
-                      <td className="block py-2 lg:table-cell">
-                        <span className={shared ? "font-bold text-violet-800" : "font-bold text-emerald-800"}>
-                          {shared ? sale.share_count + " hisse" : "Tam Kurban"}
-                        </span>
-                        {shared && sale.share_unit_price != null && (
-                          <div className="text-xs text-[#4E5D55]">{formatCurrency(sale.share_unit_price)} / hisse</div>
-                        )}
+                      <td className="col-start-1 row-start-3 text-xs text-[#4E5D55]">{payment ? PAYMENT_METHOD_LABELS[payment.payment_method] : null}</td>
+                      <td className={"col-start-2 row-start-2 whitespace-nowrap text-right font-semibold " + (excluded ? "text-slate-500 line-through" : payment ? "text-emerald-800" : "")}>
+                        {!excluded && (payment ? "−" : "+")}{formatCurrency(row.amount)}
                       </td>
-                      <td className="block pb-3 lg:table-cell">
-                        {DELIVERY_TYPE_LABELS[sale.delivery_type]}
-                        {animal && sale.delivery_type !== "canli_teslim" && (
-                          <div className="mt-1 font-semibold">
-                            {animal.slaughter_day}. gün · Sıra {animal.slaughter_order_no ?? "belirlenmedi"}
-                            {animal.slaughter_order_no != null && <div className="text-xs text-[#4E5D55]">{sale.computed_slaughter_time}</div>}
-                          </div>
-                        )}
+                      <td className="col-start-2 row-start-3 whitespace-nowrap text-right text-xs md:text-sm">
+                        {excluded ? "—" : <><span className="md:hidden">Kalan </span>{formatCurrency(row.balance)}</>}
                       </td>
-                      {amounts.map(({ key, label }) => (
-                        <td key={key} className="flex justify-between whitespace-nowrap py-1 text-right tabular-nums lg:table-cell">
-                          <span className="text-[#4E5D55] lg:hidden">{label}</span>
-                          <span className={key === "remaining_amount" && sale[key] > 0 ? "font-bold text-red-700" : ""}>
-                            {formatCurrency(sale[key])}
-                          </span>
-                        </td>
-                      ))}
+                      <td className="col-start-3 row-start-2"><ChevronDown aria-hidden className={"size-4 text-emerald-800 " + (expanded ? "rotate-180" : "")}/></td>
                     </tr>
-                  );
+                    {expanded && <tr className="block md:table-row">
+                      <td colSpan={6} className="block rounded-lg bg-[#F6F8F7] p-3 text-xs leading-5 md:table-cell md:p-4">
+                        <MovementDetails row={row}/>
+                      </td>
+                    </tr>}
+                  </Fragment>;
                 })}
               </tbody>
-              {sales.length > 1 && (
-                <tfoot className="mt-3 block rounded-lg bg-emerald-50 font-bold lg:table-footer-group">
-                  <tr className="block p-3 lg:table-row">
-                    <th colSpan={3} className="block lg:table-cell lg:p-3">Toplam</th>
-                    {amounts.map(({ key, label }) => (
-                      <td key={key} className="flex justify-between whitespace-nowrap py-1 text-right tabular-nums lg:table-cell lg:p-3">
-                        <span className="lg:hidden">{label}</span>
-                        {formatCurrency(sales.reduce((sum, sale) => sum + sale[key], 0))}
-                      </td>
-                    ))}
-                  </tr>
-                </tfoot>
-              )}
             </table>
           )}
-          {sales.map((sale) => sale.payments.length > 0 && (
-            <details key={sale.id} className="rounded-xl border border-[#DCE3DF] px-4 text-sm">
-              <summary className="cursor-pointer py-3 font-semibold text-[#14532D]">
-                Tahsilat geçmişi · {sale.sale_code} ({sale.payments.length})
-              </summary>
-              <ul className="divide-y divide-[#EDF2EF]">
-                {sale.payments.map((payment) => (
-                  <li key={payment.id} className="flex flex-wrap justify-between gap-2 py-3">
-                    <div>
-                      {PAYMENT_TYPE_LABELS[payment.payment_type]} · {PAYMENT_METHOD_LABELS[payment.payment_method]}
-                      <div className="text-xs text-[#4E5D55]">
-                        {formatDateTR(payment.paid_at)} {payment.received_by && " · " + payment.received_by}
-                      </div>
-                    </div>
-                    <strong>{formatCurrency(payment.amount)}</strong>
-                    <PaymentActions payment={payment} sale={sale} />
-                  </li>
-                ))}
-              </ul>
-            </details>
-          ))}
         </div>
       </div>
     </dialog>

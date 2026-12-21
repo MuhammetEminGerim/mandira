@@ -32,7 +32,7 @@ interface CustomerFormState {
   notes: string;
 }
 
-type CustomerTab = "all" | "bekleyen" | CustomerKind;
+type CustomerTab = "all" | "bekleyen" | "deleted" | CustomerKind;
 
 function PaymentProgress({ sales }: { sales: { agreed_price: number; paid_amount: number }[] }) {
   const total = sales.reduce((sum, sale) => sum + sale.agreed_price, 0);
@@ -83,14 +83,15 @@ export default function MusterilerPage() {
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
-  const allRows = useMemo(() => {
-    const customers = snapshot?.customers ?? [];
+  const records = useMemo(() => {
+    const customers = [...(snapshot?.customers ?? []), ...(snapshot?.archived_customers ?? [])];
     const sales = snapshot?.sales ?? [];
 
     return customers.map((customer) => {
-      const customerSales = sales.filter(
-        (s) => s.customer_id === customer.id && s.sale_status !== "iptal"
-      );
+      const history = sales.filter(s => s.customer_id === customer.id);
+      const customerSales = history.filter(s => s.sale_status !== "iptal");
+      const removedCodes = snapshot?.activity?.flatMap(event =>
+        event.removed_sale?.customer_id === customer.id ? [event.removed_sale.sale_code] : []) ?? [];
       const pendingShareSales = customerSales.filter(
         (s) => s.sale_type === "hisse" && !s.animal_id
       );
@@ -101,13 +102,16 @@ export default function MusterilerPage() {
         customer,
         kind: getCustomerKind(customerSales),
         sales: customerSales,
+        history,
+        removedCodes,
         pendingShareSales,
         assignedShareSales,
       };
     });
-  }, [snapshot?.customers, snapshot?.sales]);
+  }, [snapshot?.customers, snapshot?.archived_customers, snapshot?.sales, snapshot?.activity]);
 
-  const detail = allRows.find((row) => row.customer.id === detailId);
+  const allRows = useMemo(() => records.filter(row => !row.customer.archived_at), [records]);
+  const detail = records.find((row) => row.customer.id === detailId);
   const counts = useMemo(() => {
     const result: Record<CustomerKind, number> = {
       hisse: 0,
@@ -132,21 +136,28 @@ export default function MusterilerPage() {
     tabs.push({ id: "yok", label: "Satışsız Kayıtlar", count: counts.yok });
   }
 
+  const deletedCount = snapshot?.archived_customers?.length ?? 0;
+  if (deletedCount || activeTab === "deleted") {
+    tabs.push({ id: "deleted", label: "Silinenler", count: deletedCount });
+  }
+
   const visibleRows = useMemo(() => {
     const q = search.trim().toLocaleLowerCase("tr-TR");
-    return allRows.filter(({ customer, kind, sales, pendingShareSales }) => {
+    return records.filter(({ customer, kind, history, removedCodes, pendingShareSales }) => {
+      if (Boolean(customer.archived_at) !== (activeTab === "deleted")) return false;
       const mixed = kind === "karma" && (activeTab === "tam" || activeTab === "hisse");
       if (activeTab === "bekleyen") {
         if (!pendingShareSales.length) return false;
-      } else if (activeTab !== "all" && kind !== activeTab && !mixed) return false;
+      } else if (activeTab !== "all" && activeTab !== "deleted" && kind !== activeTab && !mixed) return false;
       if (!q) return true;
       return (
         customer.full_name.toLocaleLowerCase("tr-TR").includes(q) ||
         customer.phone.includes(q) ||
-        sales.some((s) => s.sale_code.toLowerCase().includes(q) || s.animal?.ear_tag_no.toLowerCase().includes(q))
+        removedCodes.some(code => code.toLowerCase().includes(q)) ||
+        history.some((s) => s.sale_code.toLowerCase().includes(q) || s.animal?.ear_tag_no.toLowerCase().includes(q))
       );
     });
-  }, [allRows, activeTab, search]);
+  }, [records, activeTab, search]);
 
   const hisseSummary = useMemo(() => {
     const hisseRows = allRows.filter((row) => row.kind === "hisse" || row.kind === "karma");
@@ -207,17 +218,17 @@ export default function MusterilerPage() {
   }
 
   async function handleDelete(c: Customer) {
-    const linked = (snapshot?.sales ?? []).filter((s) => s.customer_id === c.id);
+    const linked = (snapshot?.sales ?? []).filter((s) => s.customer_id === c.id && s.sale_status !== "iptal");
     if (linked.length > 0) {
       window.alert(
-        `${c.full_name} adına kayıtlı ${linked.length} satış var (${linked
+        `${c.full_name} adına kayıtlı ${linked.length} aktif satış var (${linked
           .map((s) => s.sale_code)
-          .join(", ")}).\n\nMüşteriyi silmeden önce Satış İşlemleri sayfasından bu satışları silin veya "Düzenle" ile başka bir müşteriye aktarın.`
+          .join(", ")}).\n\nAktif satış varken müşteri silinemez.`
       );
       return;
     }
     const ok = window.confirm(
-      `${c.full_name} müşteri kaydı KALICI olarak silinecek. Bu işlem geri alınamaz.\n\nSilmek istediğinize emin misiniz?`
+      `${c.full_name} listeden silinsin mi? Satış ve ödeme geçmişine Silinenler sekmesinden ulaşabilirsiniz.`
     );
     if (!ok) return;
     const res = await fetch(`/api/customers/${c.id}`, { method: "DELETE" });
@@ -227,6 +238,7 @@ export default function MusterilerPage() {
       return;
     }
     if (form.id === c.id) setModalOpen(false);
+    if (activeTab === "yok" && counts.yok === 1) setActiveTab("all");
     await refresh();
   }
 
@@ -242,27 +254,27 @@ export default function MusterilerPage() {
           </p>
         </div>
 
-        <div className="flex flex-col gap-2 sm:flex-row">
+        <div className="grid grid-cols-2 gap-2 sm:flex">
           <Link
             href="/panel/satislar?yeni=1&tur=hisse"
-            className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#14532D] bg-white px-4 py-2.5 text-sm font-semibold text-[#14532D] transition-colors duration-150 hover:bg-[#ECFDF3]"
+            className="inline-flex items-center justify-center gap-2 max-sm:gap-1 max-sm:px-1 max-sm:text-xs rounded-xl border border-[#14532D] bg-white px-4 py-2.5 text-sm font-semibold text-[#14532D] transition-colors duration-150 hover:bg-[#ECFDF3]"
           >
             <PieChart className="h-4 w-4" />
-            Hisse Satışı Yap
+            Hisse Satışı <span className="hidden sm:inline">Yap</span>
           </Link>
           <Link
             href="/panel/satislar?yeni=1&tur=tam"
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#14532D] px-4 py-2.5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-[#0F3F22]"
+            className="inline-flex items-center justify-center gap-2 max-sm:gap-1 max-sm:px-1 max-sm:text-xs rounded-xl bg-[#14532D] px-4 py-2.5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-[#0F3F22]"
           >
             <Plus className="h-4 w-4" />
-            Tam Kurban Satışı Yap
+            Tam Kurban Satışı <span className="hidden sm:inline">Yap</span>
           </Link>
         </div>
       </div>
 
       <div className="space-y-3 rounded-2xl border border-[#DCE3DF] bg-white p-4">
         <div
-          className="flex flex-wrap gap-1 rounded-xl bg-[#EDF2EF] p-1"
+          className="grid grid-cols-2 sm:flex sm:flex-wrap gap-1 rounded-xl bg-[#EDF2EF] p-1"
           role="tablist"
           aria-label="Müşteri türleri"
         >
@@ -324,8 +336,7 @@ export default function MusterilerPage() {
 
         {activeTab === "yok" ? (
           <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-800">
-            Bu kayıtların iptal edilmemiş satışı yok. Yeni kural gereği müşteri
-            kaydı satışla oluşur; bu eski/boş kayıtları silebilirsiniz.
+            Aktif satışı olmayan müşterileri silebilirsiniz. Hesap geçmişleri Silinenler sekmesinde kalır.
           </p>
         ) : null}
       </div>
@@ -363,7 +374,7 @@ export default function MusterilerPage() {
                   </a>
                 </div>
                 <div className="space-y-2">
-                  {!sales.length && <span className="text-[#4E5D55]">Satış kaydı yok</span>}
+                  {customer.archived_at ? <span className="text-xs font-medium text-slate-600">Silindi · {new Date(customer.archived_at).toLocaleDateString("tr-TR")}</span> : !sales.length && <span className="text-[#4E5D55]">Aktif satış yok</span>}
                   {sales.map((sale) => (
                     <div key={sale.id} className="space-y-1">
                       {!sale.animal && (
@@ -392,6 +403,7 @@ export default function MusterilerPage() {
                     className="inline-flex h-10 items-center gap-1 rounded-lg bg-[#14532D] px-3 text-white hover:bg-[#0F3F22]">
                     <Info className="size-4" />Detay
                   </button>
+                  {!customer.archived_at && <>
                   <button type="button" onClick={() => openEdit(customer)}
                     title="Düzenle" aria-label={customer.full_name + " kaydını düzenle"} className="inline-flex h-10 items-center justify-center gap-1 rounded-lg border border-[#DCE3DF] bg-white px-2.5">
                     <Edit3 className="size-4" /><span className="hidden sm:inline">Düzenle</span>
@@ -400,6 +412,7 @@ export default function MusterilerPage() {
                     aria-label={customer.full_name + " kaydını sil"} className="grid size-10 place-items-center rounded-lg border border-red-100 bg-white text-red-700 hover:bg-red-50">
                     <Trash2 className="size-4" />
                   </button>
+                  </>}
                 </div>
               </li>
             ))}
@@ -408,7 +421,8 @@ export default function MusterilerPage() {
       </div>
 
       {detail && (
-        <CustomerDetails customer={detail.customer} sales={detail.sales} onClose={() => setDetailId(null)} />
+        <CustomerDetails customer={detail.customer} sales={detail.history}
+          activity={snapshot?.activity} onClose={() => setDetailId(null)} />
       )}
 
       {modalOpen ? (

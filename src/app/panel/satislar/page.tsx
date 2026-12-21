@@ -698,7 +698,7 @@ function SatislarContent() {
 
   async function handleDeleteSale(sale: SaleWithDetails) {
     const ok = window.confirm(
-      `${sale.sale_code} (${sale.customer.full_name}) satışı ve ${sale.payments.length} tahsilat kaydı KALICI olarak silinecek. Bu işlem geri alınamaz.\n\nSadece geçici olarak kaldırmak istiyorsanız "İptal" butonunu kullanın.\n\nSilmek istediğinize emin misiniz?`
+      `${sale.sale_code} (${sale.customer.full_name}) satışı listeden ve toplamlardan çıkarılacak. Satış ve tahsilat geçmişi müşteri hesabında saklanacak. Devam edilsin mi?`
     );
     if (!ok) return;
     const res = await fetch(`/api/sales/${sale.id}`, { method: "DELETE" });
@@ -1299,9 +1299,7 @@ function SatislarContent() {
                                 {formatCurrency(tier.price)}
                               </span>
                               <span className="mt-0.5 block text-xs text-[#4E5D55]">
-                                {tier.target_meat_kg
-                                  ? `Hisse başı yaklaşık ${tier.target_meat_kg} kg et hedeflenir`
-                                  : "Tek hisse bedeli"}
+                                Tek hisse bedeli
                               </span>
                             </button>
                           );
@@ -1457,7 +1455,7 @@ function SatislarContent() {
                           <option key={a.id} value={a.id}>
                             {a.ear_tag_no} · {a.breed} ·{" "}
                             {formatCurrency(a.share_price)}
-                            {a.live_weight_kg ? ` · ${a.live_weight_kg} kg` : ""}
+                            {a.live_weight_kg ? ` · Canlı ağırlık ${a.live_weight_kg} kg` : ""}
                           </option>
                         ))}
                       </select>
@@ -1497,20 +1495,12 @@ function SatislarContent() {
                                 : ""}
                             </div>
 
-                            <div className="grid grid-cols-2 gap-2 border-t border-[#DCE3DF] pt-2 text-xs tabular-nums">
+                            <div className="border-t border-[#DCE3DF] pt-2 text-xs tabular-nums">
                               <div>
-                                <span className="text-[#4E5D55]">Canlı Kilo: </span>
+                                <span className="text-[#4E5D55]">Canlı ağırlık </span>
                                 <strong className="text-[#111915]">
                                   {selectedAnimal.live_weight_kg
                                     ? `${selectedAnimal.live_weight_kg} kg`
-                                    : "-"}
-                                </strong>
-                              </div>
-                              <div>
-                                <span className="text-[#4E5D55]">Karkas: </span>
-                                <strong className="text-[#111915]">
-                                  {selectedAnimal.estimated_meat_kg
-                                    ? `${selectedAnimal.estimated_meat_kg} kg`
                                     : "-"}
                                 </strong>
                               </div>
@@ -1816,7 +1806,7 @@ function SatislarContent() {
                       className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
-                      Kalıcı Sil
+                      Satışı Sil
                     </button>
                   </div>
                 </div>

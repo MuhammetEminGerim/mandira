@@ -1,4 +1,3 @@
-import { getAdminSnapshot } from "@/lib/data-service";
 import { recordActivity } from "@/lib/panel-activity";
 import { NextResponse } from "next/server";
 import { requireAdminApi } from "@/lib/auth";
@@ -56,9 +55,7 @@ export async function DELETE(
 
   try {
     const { id } = await context.params;
-    const row = (await getAdminSnapshot()).sales.find(item => item.id === id);
-    await deleteSale(id);
-    await recordActivity(auth.session.display_name, "Satış silindi", row?.sale_code ?? id);
+    await deleteSale(id, auth.session.display_name);
     return NextResponse.json({ ok: true });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Satış silinemedi.";

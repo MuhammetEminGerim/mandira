@@ -556,10 +556,16 @@ export default function BelgePage() {
               </div>
 
               <dl className="col-span-8 grid grid-cols-2 gap-2 text-xs tabular-nums">
-                <div className="col-span-2 rounded-lg border border-[#DCE3DF] bg-[#F6F8F7] px-2.5 py-1">
+                <div className="rounded-lg border border-[#DCE3DF] bg-[#F6F8F7] px-2.5 py-1">
                   <dt className="text-[10px] text-[#4E5D55]">Küpe Numarası</dt>
                   <dd className="text-base font-extrabold leading-tight text-[#111915]">
                     {sale.animal?.ear_tag_no ?? "Atama bekleniyor"}
+                  </dd>
+                </div>
+                <div className="rounded-lg border border-[#DCE3DF] bg-[#F6F8F7] px-2.5 py-1">
+                  <dt className="text-[10px] text-[#4E5D55]">Canlı Ağırlık</dt>
+                  <dd className="text-base font-extrabold leading-tight text-[#111915]">
+                    {sale.animal?.live_weight_kg ? sale.animal.live_weight_kg + " kg" : "-"}
                   </dd>
                 </div>
                 <div>

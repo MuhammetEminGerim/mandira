@@ -42,6 +42,7 @@ const MOBILE_NAV_ITEMS = [
   { href: "/panel/satislar", label: "Satış", icon: ClipboardList },
   { href: "/panel/hisse-atama", label: "Hisse Ata", icon: PieChart },
   { href: "/panel/musteriler", label: "Müşteri", icon: Users },
+  { href: "/panel/odemeler", label: "Ödeme", icon: Wallet },
 ];
 
 function PanelShell({ children }: { children: React.ReactNode }) {
@@ -147,11 +148,11 @@ function PanelShell({ children }: { children: React.ReactNode }) {
               className="-ml-2 p-2 text-[#14532D] lg:hidden" onClick={() => drawer.current?.showModal()}>
               <Menu className="size-6" />
             </button>
-            <span className="truncate text-sm font-bold sm:text-base">{current?.label}</span>
+            <span className="hidden min-[360px]:block truncate text-sm font-bold sm:text-base">{current?.label}</span>
           </div>
 
           <div className="flex shrink-0 items-center gap-1.5">
-            <label className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-[#DCE3DF] bg-[#F6F8F7] px-2.5 text-sm">
+            <label className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-[#DCE3DF] bg-[#F6F8F7] px-1 sm:px-2.5 text-sm">
               <UserCheck className="hidden h-4 w-4 shrink-0 text-[#14532D] sm:block" />
               <span className="sr-only">İşlem yapan kişi</span>
               <select
@@ -159,7 +160,7 @@ function PanelShell({ children }: { children: React.ReactNode }) {
                 onChange={(e) => switchActor(e.target.value)}
                 disabled={!user}
                 title="İşlem yapan kişiyi değiştir"
-                className="max-w-[66px] sm:max-w-[116px] bg-transparent text-sm font-semibold text-[#111915] focus:outline-none disabled:opacity-60"
+                className="max-w-[84px] sm:max-w-[116px] bg-transparent text-sm font-semibold text-[#111915] focus:outline-none disabled:opacity-60"
               >
                 {!user ? (
                   <option value="" disabled>
@@ -194,7 +195,7 @@ function PanelShell({ children }: { children: React.ReactNode }) {
       </main>
 
       <nav
-        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-[#DCE3DF] bg-white pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_18px_rgba(17,25,21,0.06)] lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-6 border-t border-[#DCE3DF] bg-white pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_18px_rgba(17,25,21,0.06)] lg:hidden"
         aria-label="Mobil alt menü"
       >
         {MOBILE_NAV_ITEMS.map((item) => {
@@ -207,7 +208,7 @@ function PanelShell({ children }: { children: React.ReactNode }) {
               key={item.href}
               href={item.href}
               aria-current={active ? "page" : undefined}
-              className={`flex min-h-[58px] flex-col items-center justify-center gap-1 px-1 py-2 text-[11px] font-semibold transition-colors duration-150 sm:text-xs ${
+              className={`flex min-h-[58px] flex-col items-center justify-center gap-1 min-w-0 px-0.5 py-2 text-[10px] min-[375px]:text-[11px] font-semibold transition-colors duration-150 sm:text-xs ${
                 active ? "text-[#14532D]" : "text-[#4E5D55]"
               }`}
             >
@@ -220,7 +221,7 @@ function PanelShell({ children }: { children: React.ReactNode }) {
                   </span>
                 ) : null}
               </span>
-              <span className="truncate max-w-[72px]">{item.label}</span>
+              <span className="truncate max-w-full">{item.label}</span>
             </Link>
           );
         })}

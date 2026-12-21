@@ -74,11 +74,16 @@ export function maskTcNo(tc: string | null | undefined): string | null {
   return `*******${digits.slice(-4)}`;
 }
 
+export const dayInTurkey = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: "Europe/Istanbul", year: "numeric", month: "2-digit", day: "2-digit",
+});
+
 export function formatDateTR(iso: string | null | undefined): string {
   if (!iso) return "-";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
   return new Intl.DateTimeFormat("tr-TR", {
+    timeZone: "Europe/Istanbul",
     day: "2-digit",
     month: "2-digit",
     year: "numeric",
@@ -90,6 +95,7 @@ export function formatDateTimeTR(iso: string | null | undefined): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
   return new Intl.DateTimeFormat("tr-TR", {
+    timeZone: "Europe/Istanbul",
     day: "2-digit",
     month: "2-digit",
     year: "numeric",

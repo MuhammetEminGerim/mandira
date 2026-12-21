@@ -1,14 +1,184 @@
 "use client";
 
-import { useState } from "react";
-import { Beef, ChevronDown, PieChart, RefreshCw, Search } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Banknote, CreditCard, Landmark, Beef, ChevronDown, Wallet, PieChart, RefreshCw, Search } from "lucide-react";
 import { PaymentActions, PaymentDialog } from "@/components/payment-dialog";
 import { usePanel } from "@/components/panel-context";
 import {
-  formatCurrency, formatDateTR, formatDateTimeTR, formatPhoneTR,
+  dayInTurkey, formatCurrency, formatDateTR, formatDateTimeTR, formatPhoneTR,
   PAYMENT_METHOD_LABELS, PAYMENT_TYPE_LABELS,
 } from "@/lib/format";
-import type { SaleType, SaleWithDetails } from "@/types/mandira";
+import type { PaymentMethod, SaleType, SaleWithDetails } from "@/types/mandira";
+
+const methods = [
+  { key: "nakit", Icon: Banknote, bar: "bg-emerald-700", tone: "bg-emerald-50 text-emerald-700" },
+  { key: "iban_havale", Icon: Landmark, bar: "bg-sky-600", tone: "bg-sky-50 text-sky-700" },
+  { key: "kredi_karti", Icon: CreditCard, bar: "bg-violet-600", tone: "bg-violet-50 text-violet-700" },
+] as const;
+
+const timeInTurkey = new Intl.DateTimeFormat("tr-TR", {
+  timeZone: "Europe/Istanbul", dateStyle: "short", timeStyle: "short",
+});
+
+function CollectionBreakdown({ sales, paid }: { sales: SaleWithDetails[]; paid: number }) {
+  const [selected, setSelected] = useState<PaymentMethod | null>(null);
+  const [period, setPeriod] = useState<"all" | "today" | "range">("all");
+  const [start, setStart] = useState("");
+  const [end, setEnd] = useState("");
+  const [today, setToday] = useState(() => dayInTurkey.format(new Date()));
+  useEffect(() => {
+    if (period !== "today") return;
+    const timer = setInterval(() => setToday(dayInTurkey.format(new Date())), 30_000);
+    return () => clearInterval(timer);
+  }, [period]);
+  const from = period === "today" ? today : start;
+  const to = period === "today" ? today : end;
+  const dateError = period !== "range" ? "" : !start || !end
+    ? "Başlangıç ve bitiş tarihlerini seçin."
+    : start > end ? "Bitiş tarihi başlangıçtan önce olamaz." : "";
+  const customers = new Map<string, {
+    customer: SaleWithDetails["customer"];
+    total: number;
+    entries: { payment: SaleWithDetails["payments"][number]; sale: SaleWithDetails }[];
+  }>();
+  const totals: Record<PaymentMethod, number> = { nakit: 0, iban_havale: 0, kredi_karti: 0 };
+  for (const sale of sales) {
+    for (const payment of sale.payments) {
+      if (period !== "all") {
+        const timestamp = Date.parse(payment.paid_at);
+        if (dateError || !Number.isFinite(timestamp)) continue;
+        const day = dayInTurkey.format(timestamp);
+        if (day < from || day > to) continue;
+      }
+      const cents = Math.round(payment.amount * 100);
+      totals[payment.payment_method] += cents;
+      if (payment.payment_method !== selected) continue;
+      let group = customers.get(sale.customer_id);
+      if (!group) {
+        group = { customer: sale.customer, entries: [], total: 0 };
+        customers.set(sale.customer_id, group);
+      }
+      group.total += cents;
+      group.entries.push({ payment, sale });
+    }
+  }
+  const recorded = Object.values(totals).reduce((sum, amount) => sum + amount, 0);
+  const difference = period === "all" ? Math.round(paid * 100) - recorded : 0;
+  const base = recorded + Math.max(0, difference);
+  const breakdown = methods.map(method => ({
+    ...method,
+    amount: totals[method.key] / 100,
+    percent: base ? totals[method.key] * 100 / base : 0,
+  }));
+
+  return (
+    <section aria-labelledby="collection-methods" className="rounded-2xl border border-[#DCE3DF] bg-white px-4 py-3 sm:px-5 sm:py-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 id="collection-methods" className="text-sm font-bold text-[#111915]">Tahsilat dağılımı</h2>
+        <div role="group" aria-label="Tahsilat tarihi" className="flex w-full rounded-xl bg-[#EDF2EF] p-1 sm:w-auto">
+          {([["all", "Tüm zamanlar"], ["today", "Bugün"], ["range", "Tarih aralığı"]] as const).map(([id, label]) => (
+            <button key={id} type="button" aria-pressed={period === id}
+              onClick={() => {
+                setToday(dayInTurkey.format(new Date()));
+                setPeriod(id);
+              }}
+              className="flex-1 whitespace-nowrap rounded-lg px-2 py-2 text-xs font-semibold text-[#4E5D55] aria-pressed:bg-white aria-pressed:text-[#14532D] aria-pressed:shadow-sm sm:px-4">
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+      {period === "range" && (
+        <div className="mt-3 grid gap-2 sm:flex sm:justify-end">
+          <label className="flex items-center justify-between gap-2 text-xs font-medium text-[#4E5D55]">
+            Başlangıç
+            <input type="date" value={start} onChange={e => setStart(e.target.value)}
+              className="min-w-0 rounded-lg border border-[#DCE3DF] px-2 py-2 text-sm" />
+          </label>
+          <label className="flex items-center justify-between gap-2 text-xs font-medium text-[#4E5D55]">
+            Bitiş
+            <input type="date" min={start || undefined} value={end} onChange={e => setEnd(e.target.value)}
+              className="min-w-0 rounded-lg border border-[#DCE3DF] px-2 py-2 text-sm" />
+          </label>
+        </div>
+      )}
+      {dateError ? <p role="status" className="mt-3 text-sm text-amber-800">{dateError}</p> : <>
+        {period !== "all" && (
+          <div role="status" className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm text-[#4E5D55]">
+            <span>{period === "today" ? "Bugün tahsil edilen" : "Seçilen aralıkta tahsil edilen"}</span>
+            <strong className="text-lg tabular-nums text-emerald-800">{formatCurrency(recorded / 100)}</strong>
+          </div>
+        )}
+        <div aria-hidden="true" className="mt-3 flex h-2 overflow-hidden rounded-full bg-[#EDF2EF]">
+          {breakdown.map(({ key, bar, percent }) => (
+            <div key={key} className={bar} style={{ width: percent + "%" }} />
+          ))}
+        </div>
+      <div className="mt-3 grid gap-1 md:grid-cols-3 md:gap-3">
+        {breakdown.map(({ key, Icon, tone, amount, percent }) => (
+          <button key={key} type="button" aria-expanded={selected === key} aria-controls="method-customers"
+            onClick={() => setSelected(selected === key ? null : key)}
+            className={"flex min-w-0 items-center justify-between gap-2 rounded-xl border p-2 text-left transition-colors md:flex-col md:items-stretch xl:flex-row xl:items-center " +
+              (selected === key ? tone + " border-current" : "border-transparent hover:border-[#DCE3DF] hover:bg-[#F6F8F7]")}>
+            <span className="flex items-center gap-2 text-xs font-semibold sm:text-sm">
+              <span className={"rounded-lg p-2 " + tone}><Icon aria-hidden="true" className="size-4" /></span>
+              {PAYMENT_METHOD_LABELS[key]}
+            </span>
+            <span className="flex flex-wrap items-center justify-end gap-x-2 tabular-nums md:justify-between xl:justify-end">
+              <strong className="whitespace-nowrap text-sm text-[#111915] sm:text-base">{formatCurrency(amount)}</strong>
+              <span className="text-xs text-[#4E5D55]">{(percent / 100).toLocaleString("tr-TR", { style: "percent", maximumFractionDigits: 1 })}</span>
+              <ChevronDown aria-hidden="true" className={"size-4 transition-transform " + (selected === key ? "rotate-180" : "")} />
+            </span>
+          </button>
+        ))}
+      </div>
+      <div id="method-customers" hidden={!selected}>
+        {selected && (
+          <div key={[selected, period, from, to].join("/")} className="mt-3 overflow-hidden rounded-xl border border-[#DCE3DF] text-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2 bg-[#F6F8F7] px-3 py-2.5">
+              <h3 className="font-bold">{PAYMENT_METHOD_LABELS[selected]} · {customers.size} müşteri</h3>
+              <button type="button" className="px-2 py-1 text-xs font-semibold text-[#14532D] hover:underline"
+                onClick={() => setSelected(null)}>Kapat</button>
+            </div>
+            <div className="max-h-80 divide-y divide-[#EDF2EF] overflow-y-auto overscroll-contain">
+              {!customers.size && <p className="p-4 text-[#4E5D55]">Seçili satışlarda bu yöntemle tahsilat yok.</p>}
+              {Array.from(customers.values()).sort((a, b) => b.total - a.total).map(({ customer, total, entries }) => (
+                <details key={customer.id} className="group px-3">
+                  <summary className="flex cursor-pointer list-none items-center gap-2 py-3 [&::-webkit-details-marker]:hidden">
+                    <span className="min-w-0 flex-1">
+                      <strong className="block break-words">{customer.full_name}</strong>
+                      <span className="text-xs text-[#4E5D55]">{formatPhoneTR(customer.phone)} · {entries.length} tahsilat</span>
+                    </span>
+                    <strong className="tabular-nums">{formatCurrency(total / 100)}</strong>
+                    <ChevronDown aria-hidden="true" className="size-4 text-[#4E5D55] group-open:rotate-180" />
+                  </summary>
+                  <ul className="mb-3 divide-y divide-[#DCE3DF] rounded-lg bg-[#F6F8F7] px-3 text-xs">
+                    {entries.sort((a, b) => Date.parse(b.payment.paid_at) - Date.parse(a.payment.paid_at)).map(({ payment, sale }) => (
+                      <li key={payment.id} className="flex items-center justify-between gap-2 py-3">
+                        <div>
+                          <p className="font-semibold">{PAYMENT_TYPE_LABELS[payment.payment_type]} · {sale.sale_type === "hisse" ? sale.share_count + " hisse" : "Tam Kurban"} · {sale.sale_code}</p>
+                          <p className="mt-1 text-[#4E5D55]">{timeInTurkey.format(new Date(payment.paid_at))}{payment.received_by && " · " + payment.received_by}</p>
+                        </div>
+                        <strong className="whitespace-nowrap tabular-nums">{formatCurrency(payment.amount)}</strong>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+      {difference !== 0 && (
+        <p className="mt-2 text-xs font-medium text-amber-800">
+          {difference > 0 ? "Yöntemi bilinmeyen tahsilat " : "Tahsilat geçmişindeki fazla tutar "}
+          {formatCurrency(Math.abs(difference) / 100)}
+        </p>
+      )}
+      </>}
+    </section>
+  );
+}
 
 const statuses = {
   unpaid: { label: "Ödenmedi", color: "bg-rose-50 text-rose-800" },
@@ -36,11 +206,11 @@ function PaymentRow({ sale, onPayment, onNotice }: { onNotice: (text: string) =>
           <div className="mt-1 text-xs text-[#4E5D55]">{formatPhoneTR(sale.customer.phone)}</div>
         </div>
         <div className="col-span-3 text-xs xl:col-span-1">
-          {sale.sale_type === "hisse" && (
+          {sale.sale_type === "hisse" ? (
             <div className="mb-1 font-bold text-violet-900">
               {sale.share_count} hisse{sale.share_unit_price != null && " × " + formatCurrency(sale.share_unit_price)}
             </div>
-          )}
+          ) : <div className="mb-1 font-bold text-emerald-900">Tam Kurban</div>}
           {sale.animal?.ear_tag_no ?? "Atama bekliyor"}
         </div>
         {[
@@ -98,7 +268,7 @@ function PaymentRow({ sale, onPayment, onNotice }: { onNotice: (text: string) =>
 
 export default function PaymentsPage() {
   const { snapshot, loading, error, refresh } = usePanel();
-  const [type, setType] = useState<SaleType>("tam");
+  const [type, setType] = useState<SaleType | "all">("all");
   const [status, setStatus] = useState("");
   const [tier, setTier] = useState("");
   const [search, setSearch] = useState("");
@@ -108,7 +278,7 @@ export default function PaymentsPage() {
   if (loading || !snapshot) return <p>{error || "Ödemeler yükleniyor…"}</p>;
 
   const active = snapshot.sales.filter((sale) => sale.sale_status !== "iptal");
-  const sales = active.filter((sale) => sale.sale_type === type);
+  const sales = type === "all" ? active : active.filter((sale) => sale.sale_type === type);
   const tiers = [...new Set(sales.map((s) => s.share_unit_price))].sort((a, b) => Number(b) - Number(a));
   const query = search.trim().toLocaleLowerCase("tr-TR");
   const matches = sales.filter((sale) => {
@@ -151,20 +321,20 @@ export default function PaymentsPage() {
         </div>
       )}
       {error && <p role="alert" className="text-red-700">{error}</p>}
-      <div className="grid grid-cols-2 gap-1 rounded-xl bg-[#E5EEE8] p-1 sm:max-w-lg">
-        {([["tam", "Tam Kurban", Beef], ["hisse", "Hisse", PieChart]] as const).map(([id, label, Icon]) => (
+      <div className="grid grid-cols-[1fr_1.4fr_1fr] gap-1 rounded-xl bg-[#E5EEE8] p-1 sm:max-w-xl">
+        {([["all", "Tümü", Wallet], ["tam", "Tam Kurban", Beef], ["hisse", "Hisse", PieChart]] as const).map(([id, label, Icon]) => (
           <button key={id} type="button" aria-pressed={type === id}
             onClick={() => { setType(id); setStatus(""); setTier(""); setSearch(""); }}
-            className={`flex items-center justify-center gap-2 rounded-lg px-2 py-3 text-sm font-bold ${type === id
-              ? id === "tam" ? "bg-[#14532D] text-white" : "bg-violet-800 text-white"
+            className={`flex items-center justify-center gap-1 rounded-lg px-1 py-3 text-xs font-bold sm:gap-2 sm:text-sm ${type === id
+              ? id !== "hisse" ? "bg-[#14532D] text-white" : "bg-violet-800 text-white"
               : "text-[#4E5D55] hover:bg-white/70"}`}>
-            <Icon className="hidden size-4 sm:block" />{label} ({active.filter((s) => s.sale_type === id).length})
+            <Icon className="hidden size-4 sm:block" />{label} ({id === "all" ? active.length : active.filter((s) => s.sale_type === id).length})
           </button>
         ))}
       </div>
       <section aria-label="Seçili kayıtların toplamları" className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         {[
-          ["Toplam satış", formatCurrency(agreed), rows.length + " satış kaydı", "text-[#111915]"],
+          [status || query || tier ? "Filtrelenen satışlar" : "Toplam satış", formatCurrency(agreed), rows.length + " satış kaydı", "text-[#111915]"],
           ["Tahsil edilen", formatCurrency(paid), "%" + rate + " tahsilat", "text-emerald-800"],
           ["Kalan alacak", formatCurrency(remaining), debtors + " müşteride bakiye", "text-red-800"],
           ["Ödemesi tamamlanan", rows.filter((s) => !s.remaining_amount).length, "satış kaydı", "text-[#111915]"],
@@ -176,6 +346,7 @@ export default function PaymentsPage() {
           </div>
         ))}
       </section>
+      <CollectionBreakdown sales={rows} paid={paid} />
       <section className="overflow-hidden rounded-2xl border border-[#DCE3DF] bg-white">
         <div className="space-y-3 p-4">
           <div className="flex flex-wrap gap-2">

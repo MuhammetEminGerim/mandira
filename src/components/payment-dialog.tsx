@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { usePanel } from "@/components/panel-context";
-import { formatCurrency, formatPriceInput, parsePriceInput, PAYMENT_METHOD_LABELS } from "@/lib/format";
+import { dayInTurkey, formatCurrency, formatPriceInput, parsePriceInput, PAYMENT_METHOD_LABELS } from "@/lib/format";
 import type { Payment, SaleWithDetails } from "@/types/mandira";
 
 export function PaymentDialog({ sale, payment, deleting = false, onClose, onSaved }: {
@@ -15,6 +15,8 @@ export function PaymentDialog({ sale, payment, deleting = false, onClose, onSave
   const { user } = usePanel();
   const dialog = useRef<HTMLDialogElement>(null);
   const sending = useRef(false);
+  const today = dayInTurkey.format(new Date());
+  const [paidDate, setPaidDate] = useState(() => payment ? dayInTurkey.format(new Date(payment.paid_at)) : today);
   const [value, setValue] = useState(payment ? formatPriceInput(payment.amount) : "");
   const [method, setMethod] = useState<string>(payment?.payment_method ?? "");
   const [saving, setSaving] = useState(false);
@@ -22,7 +24,7 @@ export function PaymentDialog({ sale, payment, deleting = false, onClose, onSave
   const amount = parsePriceInput(value);
   const maximum = sale.remaining_amount + (payment?.amount ?? 0);
   const balance = maximum - (deleting ? 0 : amount);
-  const valid = !!user && (deleting || (amount > 0 && balance >= 0 && !!method));
+  const valid = !!user && (deleting || (amount > 0 && balance >= 0 && !!method && !!paidDate && paidDate <= today));
 
   useEffect(() => {
     dialog.current?.showModal();
@@ -41,6 +43,8 @@ export function PaymentDialog({ sale, payment, deleting = false, onClose, onSave
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           amount,
+          paid_date: deleting ? undefined : paidDate,
+          previous_paid_at: payment?.paid_at,
           previous_amount: payment?.amount,
           previous_method: payment?.payment_method,
           previous_note: payment?.note,
@@ -52,7 +56,7 @@ export function PaymentDialog({ sale, payment, deleting = false, onClose, onSave
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Ödeme kaydedilemedi.");
       const remaining = result.sale.remaining_amount;
-      onSaved(sale.customer.full_name + " · " + (deleting ? "Tahsilat silindi. " : formatCurrency(amount) + (payment ? " olarak düzeltildi. " : " kaydedildi. ")) +
+      onSaved(sale.customer.full_name + " · " + (deleting ? "Tahsilat silindi. " : payment ? "Tahsilat güncellendi. " : formatCurrency(amount) + " kaydedildi. ") +
         (remaining === 0 ? "Borç kapandı." : "Kalan " + formatCurrency(remaining)));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Tahsilat geçmişini kontrol edin.");
@@ -65,7 +69,7 @@ export function PaymentDialog({ sale, payment, deleting = false, onClose, onSave
     <dialog ref={dialog} aria-labelledby="payment-title" onClose={(e) => { e.stopPropagation(); onClose(); }}
       onCancel={(event) => { if (sending.current) event.preventDefault(); }}
       className="m-auto max-h-[92dvh] w-[94vw] max-w-md overflow-y-auto rounded-2xl bg-white text-[#111915] shadow-xl backdrop:bg-black/50">
-      <form onSubmit={save} className="space-y-4 p-5 sm:p-6">
+      <form onSubmit={save} className="space-y-3 p-4 sm:space-y-4 sm:p-6">
         <header>
           <h2 id="payment-title" className="text-xl font-extrabold">{deleting ? "Ödemeyi silmek istiyor musunuz?" : payment ? "Ödemeyi Düzenle" : "Ödeme Ekle"}</h2>
           <p className="mt-2 font-bold">{sale.customer.full_name}</p>
@@ -82,7 +86,7 @@ export function PaymentDialog({ sale, payment, deleting = false, onClose, onSave
         {payment && !deleting && <p className="text-sm font-medium">Önceki tutar {formatCurrency(payment.amount)}</p>}
         {deleting ? (
           <p className="rounded-xl bg-red-50 p-3 text-red-800">
-            <strong>{formatCurrency(maximum - sale.remaining_amount)}</strong> tutarındaki tahsilat silinecek.
+            <strong>{formatCurrency(maximum - sale.remaining_amount)}</strong> tutarındaki tahsilat hesaplardan düşülecek ve geçmişte saklanacak.
             Yeni borç <strong>{formatCurrency(maximum)}</strong> olacak.
           </p>
         ) : <>
@@ -134,10 +138,17 @@ export function PaymentDialog({ sale, payment, deleting = false, onClose, onSave
             ))}
           </div>
         </fieldset>
+        <label className="block text-sm font-semibold">
+          Tahsilat tarihi
+          <input type="date" required max={today} value={paidDate} disabled={saving}
+            onChange={e => { setPaidDate(e.target.value); setError(""); }}
+            className="mt-1 block min-w-0 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 font-normal tabular-nums focus:outline-[#14532D]" />
+          {paidDate > today && <span className="text-xs text-red-700">Gelecek tarih seçilemez.</span>}
+        </label>
         <input name="note" defaultValue={payment?.note ?? ""} aria-label="Ödeme notu" disabled={saving} placeholder="Not (isteğe bağlı)" maxLength={250}
           className="w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm" />
         </>}
-        <p className="text-xs text-[#4E5D55]">Kaydeden {user?.display_name} · Tarih ve saat otomatik kaydedilir.</p>
+        <p className="text-xs text-[#4E5D55]">İşlemi yapan {user?.display_name}</p>
         {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
         <div className="flex gap-2">
           <button type="button" disabled={saving} onClick={() => dialog.current?.close()}

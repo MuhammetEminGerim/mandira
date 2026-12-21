@@ -17,7 +17,9 @@ export async function PATCH(
     const { id } = await context.params;
     const body = await request.json();
     const updated = await updateAnimal(id, body);
-    await recordActivity(auth.session.display_name, "Hayvan düzenlendi", updated.ear_tag_no);
+    const weighing = body.measured_on && body.live_weight_kg;
+    await recordActivity(auth.session.display_name, weighing ? "Tartım eklendi" : "Hayvan düzenlendi",
+      updated.ear_tag_no + (weighing ? " · " + body.live_weight_kg + " kg · " + body.measured_on.split("-").reverse().join(".") : ""), id);
     return NextResponse.json({ animal: updated });
   } catch (err) {
     const message =

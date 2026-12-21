@@ -16,7 +16,24 @@ export async function GET(
         { status: 404 }
       );
     }
-    return NextResponse.json(data);
+    const animal = data.sale.animal;
+    return NextResponse.json({
+      sale: {
+        ...data.sale,
+        animal: animal && {
+          ear_tag_no: animal.ear_tag_no,
+          species: animal.species,
+          breed: animal.breed,
+          sale_mode: animal.sale_mode,
+          total_shares: animal.total_shares,
+          live_weight_kg: animal.live_weight_kg,
+          photo_url: animal.photo_url,
+          slaughter_day: animal.slaughter_day,
+          slaughter_order_no: animal.slaughter_order_no,
+        },
+      },
+      settings: { ...data.settings, share_tiers: undefined },
+    });
   } catch (err) {
     const message =
       err instanceof Error ? err.message : "Belge bilgileri alınamadı.";

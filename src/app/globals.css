@@ -44,6 +44,61 @@ body {
   margin: 6mm 8mm;
 }
 
+@media screen and (max-width: 767px) {
+  main :is(input, select, textarea):not([type="checkbox"], [type="radio"], [inputmode="numeric"]) {
+    min-width: 0;
+    font-size: 16px;
+  }
+
+  body:has(dialog[open], [role="dialog"][aria-modal="true"]) {
+    overflow: hidden;
+  }
+}
+
+@media screen and (max-width: 1023px) {
+  .animal-list,
+  .animal-list tbody,
+  .animal-list tr:not([data-expanded]),
+  .animal-list td {
+    display: block;
+    width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .animal-list thead {
+    display: none;
+  }
+
+  .animal-list tr[data-expanded] {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    align-items: center;
+    gap: .625rem;
+    padding: .875rem;
+  }
+
+  .animal-list tr[data-expanded] > td {
+    position: static;
+    padding: 0;
+    background: transparent;
+  }
+
+  .animal-list tr[data-expanded] > .animal-actions {
+    grid-column: 1 / -1;
+    border-top: 1px solid #edf2ef;
+    padding-top: .5rem;
+  }
+
+  .animal-actions :is(button, a) {
+    min-height: 40px;
+    min-width: 40px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+}
+
 @media print {
   html,
   body {
