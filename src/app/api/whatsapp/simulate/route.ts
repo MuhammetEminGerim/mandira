@@ -1,3 +1,4 @@
+import { recordActivity } from "@/lib/panel-activity";
 import { NextResponse } from "next/server";
 import { requireAdminApi } from "@/lib/auth";
 import { processWhatsAppInquiry } from "@/lib/whatsapp-bot";
@@ -32,6 +33,7 @@ export async function POST(request: Request) {
       source: "simulator",
     });
 
+    await recordActivity(auth.session.display_name, "WhatsApp testi", body.phone ?? "");
     return NextResponse.json(result);
   } catch (err) {
     const message =

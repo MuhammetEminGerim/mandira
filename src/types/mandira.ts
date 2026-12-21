@@ -138,6 +138,7 @@ export interface WhatsAppLog {
 }
 
 export interface MandiraStore {
+  activity?: PanelActivity[];
   animals: Animal[];
   customers: Customer[];
   sales: Sale[];
@@ -173,7 +174,17 @@ export interface DashboardSummary {
   live_delivery_count: number;
 }
 
+export interface PanelActivity {
+  id: string;
+  created_at: string;
+  actor: string;
+  title: string;
+  detail: string;
+  source_id?: string | null;
+}
+
 export interface AdminSnapshot {
+  activity?: PanelActivity[];
   animals: AnimalWithOccupancy[];
   customers: Customer[];
   sales: SaleWithDetails[];

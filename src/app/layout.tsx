@@ -10,13 +10,13 @@ const plusJakartaSans = Plus_Jakarta_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "Mandıra Kurban & Müşteri Takip Sistemi",
+  title: "Yörükhan Besi Çiftliği",
   description:
     "Kurbanlık kayıt, hisse ve müşteri atama, kapora takibi, PDF kesim belgesi, canlı kesim sırası ve WhatsApp sorgulama sistemi.",
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
-    title: "Mandıra Kurban",
+    title: "Yörükhan",
   },
 };
 

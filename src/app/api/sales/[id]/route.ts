@@ -1,3 +1,5 @@
+import { getAdminSnapshot } from "@/lib/data-service";
+import { recordActivity } from "@/lib/panel-activity";
 import { NextResponse } from "next/server";
 import { requireAdminApi } from "@/lib/auth";
 import { deleteSale, getSaleById, updateSale } from "@/lib/data-service";
@@ -36,6 +38,7 @@ export async function PATCH(
     const { id } = await context.params;
     const body = await request.json();
     const updated = await updateSale(id, body);
+    await recordActivity(auth.session.display_name, updated.sale_status === "iptal" ? "Satış iptal edildi" : "Satış düzenlendi", updated.customer.full_name + " · " + updated.sale_code);
     return NextResponse.json({ sale: updated });
   } catch (err) {
     const message =
@@ -53,7 +56,9 @@ export async function DELETE(
 
   try {
     const { id } = await context.params;
+    const row = (await getAdminSnapshot()).sales.find(item => item.id === id);
     await deleteSale(id);
+    await recordActivity(auth.session.display_name, "Satış silindi", row?.sale_code ?? id);
     return NextResponse.json({ ok: true });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Satış silinemedi.";

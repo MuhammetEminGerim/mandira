@@ -15,7 +15,7 @@ import {
   X,
 } from "lucide-react";
 import { usePanel } from "@/components/panel-context";
-import { SPECIES_LABELS } from "@/lib/format";
+import { formatCurrency, SPECIES_LABELS } from "@/lib/format";
 import { compressImageToDataUrl } from "@/lib/image-utils";
 import type {
   AnimalGender,
@@ -56,6 +56,7 @@ interface AnimalFormState {
   live_weight_kg: string;
   estimated_meat_kg: string;
   sale_mode: SaleMode;
+  share_tier_price: number | null;
   delivery_type: DeliveryType;
   total_shares: string;
   pen_no: string;
@@ -76,6 +77,7 @@ function emptyAnimalForm(): AnimalFormState {
     live_weight_kg: "",
     estimated_meat_kg: "",
     sale_mode: "hisseli",
+    share_tier_price: null,
     delivery_type: "kesim_ve_sokum",
     total_shares: "7",
     pen_no: "",
@@ -89,6 +91,7 @@ function emptyAnimalForm(): AnimalFormState {
 function KurbanliklarContent() {
   const searchParams = useSearchParams();
   const { snapshot, loading, refresh } = usePanel();
+  const [list, setList] = useState(true);
   const [filter, setFilter] = useState<AnimalFilter>("tumu");
   const [search, setSearch] = useState("");
   const [modalOpen, setModalOpen] = useState(
@@ -99,25 +102,22 @@ function KurbanliklarContent() {
   const [photoBusy, setPhotoBusy] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
-  const filteredAnimals = useMemo(() => {
-    const list = snapshot?.animals ?? [];
-    const q = search.trim().toLowerCase();
-    return list.filter((a) => {
-      if (filter === "bos" && a.available_shares <= 0) return false;
-      if (filter === "dolu" && a.available_shares > 0) return false;
-      if (filter === "buyukbas" && a.species !== "buyukbas") return false;
-      if (filter === "kucukbas" && a.species !== "kucukbas") return false;
-      if (
-        q &&
-        !a.ear_tag_no.toLowerCase().includes(q) &&
-        !a.breed.toLowerCase().includes(q) &&
-        !(a.pen_no ?? "").toLowerCase().includes(q)
-      ) {
-        return false;
-      }
-      return true;
-    });
-  }, [snapshot?.animals, filter, search]);
+  const groups = useMemo(() => {
+    const q = search.trim().toLocaleLowerCase("tr-TR");
+    const list = (snapshot?.animals ?? []).filter((animal) =>
+      !q || [animal.ear_tag_no, animal.breed, animal.pen_no].some((field) =>
+        field?.toLocaleLowerCase("tr-TR").includes(q)
+      )
+    );
+    return {
+      tumu: list,
+      bos: list.filter((a) => a.sale_mode === "hisseli" && a.available_shares > 0),
+      dolu: list.filter((a) => a.available_shares === 0),
+      buyukbas: list.filter((a) => a.species === "buyukbas"),
+      kucukbas: list.filter((a) => a.species === "kucukbas"),
+    };
+  }, [snapshot?.animals, search]);
+  const filteredAnimals = groups[filter];
 
   const effectiveDeliveryType: DeliveryType =
     form.sale_mode === "hisseli" ? "kesim_ve_sokum" : form.delivery_type;
@@ -141,6 +141,7 @@ function KurbanliklarContent() {
       estimated_meat_kg:
         animal.estimated_meat_kg != null ? String(animal.estimated_meat_kg) : "",
       sale_mode: animal.sale_mode,
+      share_tier_price: animal.share_tier_price,
       delivery_type: animal.delivery_type,
       total_shares: String(animal.total_shares),
       pen_no: animal.pen_no ?? "",
@@ -215,6 +216,7 @@ function KurbanliklarContent() {
           ? Number(form.estimated_meat_kg)
           : null,
         sale_mode: form.sale_mode,
+        share_tier_price: form.sale_mode === "hisseli" ? form.share_tier_price : null,
         delivery_type: effectiveDeliveryType,
         total_shares:
           form.sale_mode === "tekil" ? 1 : Number(form.total_shares) || 7,
@@ -257,33 +259,41 @@ function KurbanliklarContent() {
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <div>
           <h1 className="text-xl font-extrabold tracking-tight text-[#111915] sm:text-2xl">
-            Kurbanlık Kayıtları
+            Hayvanlar
           </h1>
           <p className="mt-1 text-sm text-[#4E5D55]">
             Küpe no, fotoğraf, canlı ağırlık ve padok bilgileri
           </p>
         </div>
 
+        <div className="flex gap-2">
+          <div className="flex rounded-xl border border-[#DCE3DF] bg-white p-1 text-sm">
+            {["Liste", "Kartlar"].map((label, index) => (
+              <button key={label} type="button" aria-pressed={list === (index === 0)} onClick={() => setList(index === 0)}
+                className="rounded-lg px-3 font-semibold aria-pressed:bg-[#EDF2EF] aria-pressed:text-[#14532D]">{label}</button>
+            ))}
+          </div>
         <button
           type="button"
           onClick={openCreateModal}
           className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#14532D] px-4 py-3 text-sm font-semibold text-white transition-colors duration-150 hover:bg-[#0F3F22] sm:w-auto sm:py-2.5"
         >
           <Plus className="h-4 w-4" />
-          Yeni Kurbanlık Ekle
+          Hayvan Ekle
         </button>
+        </div>
       </div>
 
       <div className="flex flex-col justify-between gap-3 rounded-2xl border border-[#DCE3DF] bg-white p-3 sm:p-4 md:flex-row md:items-center">
         <div
           className="grid w-full grid-cols-2 gap-1 rounded-xl bg-[#EDF2EF] p-1 sm:inline-flex sm:w-auto sm:grid-cols-none sm:flex-wrap"
           role="tablist"
-          aria-label="Kurbanlık filtresi"
+          aria-label="Hayvan filtresi"
         >
           {(
             [
               { id: "tumu", label: "Tümü" },
-              { id: "bos", label: "Boş Hisseli" },
+              { id: "bos", label: "Boş Hissesi Olanlar" },
               { id: "dolu", label: "Tamamı Satılan" },
               { id: "buyukbas", label: "Büyükbaş" },
               { id: "kucukbas", label: "Küçükbaş" },
@@ -301,7 +311,7 @@ function KurbanliklarContent() {
                   : "text-[#4E5D55] hover:text-[#111915]"
               }`}
             >
-              {tab.label}
+              {tab.label} <span className="text-xs tabular-nums text-[#4E5D55]">({groups[tab.id].length})</span>
             </button>
           ))}
         </div>
@@ -320,11 +330,50 @@ function KurbanliklarContent() {
 
       {loading ? (
         <div className="rounded-2xl border border-[#DCE3DF] bg-white p-8 text-sm text-[#4E5D55]">
-          Kurbanlıklar yükleniyor...
+          Hayvanlar yükleniyor...
         </div>
       ) : filteredAnimals.length === 0 ? (
         <div className="rounded-2xl border border-[#DCE3DF] bg-white p-8 text-center text-sm text-[#4E5D55]">
           Filtreye uyan kurbanlık kaydı bulunamadı.
+        </div>
+      ) : list ? (
+        <div className="overflow-x-auto rounded-2xl border border-[#DCE3DF] bg-white">
+          <table className="w-full whitespace-nowrap text-left text-sm tabular-nums">
+            <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-600">
+              <tr>{["Küpe / Padok", "Tür / Irk", "Ağırlık", "Satış tipi", "Hisse", "Durum", "İşlemler"].map(h =>
+                <th key={h} className="px-4 py-3 last:text-right">{h}</th>)}</tr>
+            </thead>
+            <tbody className="divide-y divide-[#EDF2EF]">
+              {filteredAnimals.map(a => {
+                const shared = a.sale_mode === "hisseli";
+                const sold = !a.available_shares;
+                const href = sold ? "/panel/satislar?kupe=" + encodeURIComponent(a.ear_tag_no)
+                  : (shared ? "/panel/hisse-atama?animalId=" : "/panel/satislar?yeni=1&animalId=") + a.id;
+                return <tr key={a.id} className="hover:bg-[#F6F8F7] [&>td]:px-4 [&>td]:py-3">
+                  <td><div className="flex items-center gap-2">
+                    {a.photo_url && (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={a.photo_url} alt="" loading="lazy" className="size-10 rounded-lg object-cover" />
+                    )}
+                    <div><strong>{a.ear_tag_no}</strong><p className="text-xs text-slate-500">{a.pen_no}</p></div>
+                  </div></td>
+                  <td>{SPECIES_LABELS[a.species]}<p className="text-xs text-slate-500">{a.breed}</p></td>
+                  <td>{a.live_weight_kg ? a.live_weight_kg + " kg" : "—"}</td>
+                  <td>{shared ? <span className="font-semibold text-violet-800">Hisseli</span> : "Tam Kurban"}
+                    {shared && a.share_tier_price && <p className="text-xs">{formatCurrency(a.share_tier_price)}</p>}</td>
+                  <td>{shared ? a.sold_shares + " / " + a.total_shares : "—"}</td>
+                  <td><span className={"rounded-full px-2 py-1 text-xs font-semibold " + (sold ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-900")}>
+                    {sold ? "Satıldı" : a.sold_shares ? "Kısmi" : "Satışa açık"}
+                  </span></td>
+                  <td><div className="flex items-center justify-end gap-2">
+                    <Link href={href} className="p-2 text-xs font-bold text-[#14532D] hover:underline">{sold ? "Satışı gör" : shared ? "Hisse ata" : "Satış yap"}</Link>
+                    <button aria-label={a.ear_tag_no + " düzenle"} onClick={() => openEditModal(a)} className="rounded-lg border border-[#DCE3DF] p-2"><Edit3 className="size-4" /></button>
+                    <button aria-label={a.ear_tag_no + " sil"} onClick={() => handleDeleteAnimal(a)} className="rounded-lg border border-red-100 p-2 text-red-700"><Trash2 className="size-4" /></button>
+                  </div></td>
+                </tr>;
+              })}
+            </tbody>
+          </table>
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-3 sm:gap-5 md:grid-cols-2 xl:grid-cols-3">
@@ -397,20 +446,20 @@ function KurbanliklarContent() {
                             ? animal.available_shares === 0
                               ? "Satıldı (Tekil)"
                               : "Satışa Uygun (Tekil)"
-                            : `${animal.sold_shares} / ${animal.total_shares} Hisse Satıldı`}
+                            : `${animal.sold_shares} / ${animal.total_shares} Hisse Atandı`}
                         </span>
-                        <span className="text-[#4E5D55]">
+                        {animal.sale_mode === "hisseli" && <span className="text-[#4E5D55]">
                           {animal.available_shares > 0
                             ? `${animal.available_shares} boş`
                             : "Dolu"}
-                        </span>
+                        </span>}
                       </div>
-                      <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-[#EDF2EF]">
+                      {animal.sale_mode === "hisseli" && <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-[#EDF2EF]">
                         <div
                           className="h-full rounded-full bg-[#14532D]"
                           style={{ width: `${pct}%` }}
                         />
-                      </div>
+                      </div>}
                     </div>
                   </div>
 
@@ -430,12 +479,12 @@ function KurbanliklarContent() {
                           className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#14532D] px-3 py-2 text-center text-sm font-semibold text-white transition-colors duration-150 hover:bg-[#0F3F22]"
                         >
                           <UserPlus className="h-4 w-4 shrink-0" />
-                          Müşteriye Ata
+                          Satış Yap
                         </Link>
                       )
                     ) : (
                       <Link
-                        href="/panel/satislar"
+                        href={"/panel/satislar?kupe=" + encodeURIComponent(animal.ear_tag_no)}
                         className="inline-flex flex-1 items-center justify-center rounded-xl border border-[#DCE3DF] bg-[#F6F8F7] px-3 py-2 text-center text-sm font-semibold text-[#4E5D55]"
                       >
                         {animal.sale_mode === "hisseli"
@@ -479,7 +528,7 @@ function KurbanliklarContent() {
           <div className="max-h-[94vh] w-full max-w-2xl overflow-y-auto rounded-t-2xl border border-[#DCE3DF] bg-white p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-xl sm:max-h-[92vh] sm:rounded-2xl sm:p-6">
             <div className="flex items-center justify-between border-b border-[#DCE3DF] pb-4">
               <h2 className="text-lg font-extrabold text-[#111915]">
-                {form.id ? "Kurbanlık Bilgilerini Düzenle" : "Yeni Kurbanlık Kaydı"}
+                {form.id ? "Hayvan Bilgilerini Düzenle" : "Yeni Hayvan Kaydı"}
               </h2>
               <button
                 type="button"
@@ -569,6 +618,30 @@ function KurbanliklarContent() {
                   })}
                 </div>
               </div>
+
+              {form.sale_mode === "hisseli" && (
+                <div>
+                  <label htmlFor="animal-tier" className="block text-sm font-semibold text-[#111915]">
+                    Hisse Tipi
+                  </label>
+                  <select
+                    id="animal-tier"
+                    value={form.share_tier_price ?? ""}
+                    onChange={(e) => {
+                      const price = Number(e.target.value) || null;
+                      setForm((prev) => ({ ...prev, share_tier_price: price }));
+                    }}
+                    className="mt-1 w-full rounded-xl border border-[#C6D2CB] bg-white px-3 py-2 text-sm focus:border-[#14532D] focus:outline-none"
+                  >
+                    <option value="">İlk atamada belirle</option>
+                    {snapshot?.settings.share_tiers.map(({ price }) => (
+                      <option key={price} value={price}>
+                        {price.toLocaleString("tr-TR")} TL
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               <div className="rounded-xl border border-[#DCE3DF] bg-[#F6F8F7] p-4">
                 <div className="text-sm font-semibold text-[#111915]">
@@ -778,7 +851,7 @@ export default function KurbanliklarPage() {
     <Suspense
       fallback={
         <div className="rounded-2xl border border-[#DCE3DF] bg-white p-8 text-sm text-[#4E5D55]">
-          Kurbanlıklar yükleniyor...
+          Hayvanlar yükleniyor...
         </div>
       }
     >

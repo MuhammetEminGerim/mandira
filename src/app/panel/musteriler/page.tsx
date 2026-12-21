@@ -3,7 +3,9 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import {
+  Clock3,
   Edit3,
+  Info,
   Phone,
   PieChart,
   Plus,
@@ -13,15 +15,14 @@ import {
 } from "lucide-react";
 import { usePanel } from "@/components/panel-context";
 import {
-  CUSTOMER_KIND_LABELS,
   getCustomerKind,
   type CustomerKind,
 } from "@/lib/customer-segments";
 import {
   formatCurrency,
   formatPhoneTR,
-  getSaleShareLabel,
 } from "@/lib/format";
+import { CustomerDetails } from "@/components/customer-details";
 import type { Customer } from "@/types/mandira";
 
 interface CustomerFormState {
@@ -31,7 +32,24 @@ interface CustomerFormState {
   notes: string;
 }
 
-type CustomerTab = "all" | CustomerKind;
+type CustomerTab = "all" | "bekleyen" | CustomerKind;
+
+function PaymentProgress({ sales }: { sales: { agreed_price: number; paid_amount: number }[] }) {
+  const total = sales.reduce((sum, sale) => sum + sale.agreed_price, 0);
+  const paid = sales.reduce((sum, sale) => sum + sale.paid_amount, 0);
+  if (!total) return <span className="text-xs text-slate-500">—</span>;
+  const settled = paid >= total;
+  const percent = settled ? 100 : Math.floor(paid * 100 / total);
+  return <div className="space-y-1.5">
+    <div className="flex justify-between text-xs font-semibold">
+      <span className={settled ? "text-emerald-800" : "text-amber-800"}>{settled ? "Ödendi" : paid ? "Kısmi ödeme" : "Ödeme bekliyor"}</span>
+      <span>%{percent}</span>
+    </div>
+    <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
+      <div className={settled ? "h-full bg-emerald-700" : "h-full bg-amber-500"} style={{ width: percent + "%" }} />
+    </div>
+  </div>;
+}
 
 function emptyCustomerForm(): CustomerFormState {
   return {
@@ -45,11 +63,11 @@ function emptyCustomerForm(): CustomerFormState {
 function kindBadgeClass(kind: CustomerKind): string {
   switch (kind) {
     case "hisse":
-      return "border-emerald-200 bg-emerald-50 text-emerald-900";
-    case "tam":
-      return "border-sky-200 bg-sky-50 text-sky-900";
-    case "karma":
       return "border-violet-200 bg-violet-50 text-violet-900";
+    case "tam":
+      return "border-emerald-200 bg-emerald-50 text-emerald-900";
+    case "karma":
+      return "border-amber-200 bg-amber-50 text-amber-900";
     case "yok":
       return "border-red-200 bg-red-50 text-red-800";
   }
@@ -58,6 +76,7 @@ function kindBadgeClass(kind: CustomerKind): string {
 export default function MusterilerPage() {
   const { snapshot, loading, refresh } = usePanel();
   const [search, setSearch] = useState("");
+  const [detailId, setDetailId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<CustomerTab>("all");
   const [modalOpen, setModalOpen] = useState(false);
   const [form, setForm] = useState<CustomerFormState>(emptyCustomerForm);
@@ -72,14 +91,6 @@ export default function MusterilerPage() {
       const customerSales = sales.filter(
         (s) => s.customer_id === customer.id && s.sale_status !== "iptal"
       );
-      const totalAgreed = customerSales.reduce(
-        (acc, s) => acc + s.agreed_price,
-        0
-      );
-      const totalRemaining = customerSales.reduce(
-        (acc, s) => acc + s.remaining_amount,
-        0
-      );
       const pendingShareSales = customerSales.filter(
         (s) => s.sale_type === "hisse" && !s.animal_id
       );
@@ -90,14 +101,13 @@ export default function MusterilerPage() {
         customer,
         kind: getCustomerKind(customerSales),
         sales: customerSales,
-        totalAgreed,
-        totalRemaining,
         pendingShareSales,
         assignedShareSales,
       };
     });
   }, [snapshot?.customers, snapshot?.sales]);
 
+  const detail = allRows.find((row) => row.customer.id === detailId);
   const counts = useMemo(() => {
     const result: Record<CustomerKind, number> = {
       hisse: 0,
@@ -111,8 +121,9 @@ export default function MusterilerPage() {
 
   const tabs: Array<{ id: CustomerTab; label: string; count: number }> = [
     { id: "all", label: "Tümü", count: allRows.length },
-    { id: "hisse", label: "Hisse Müşterileri", count: counts.hisse },
-    { id: "tam", label: "Normal Müşteriler", count: counts.tam },
+    { id: "hisse", label: "Hisse Müşterileri", count: counts.hisse + counts.karma },
+    { id: "bekleyen", label: "Atama Bekleyenler", count: allRows.filter((row) => row.pendingShareSales.length > 0).length },
+    { id: "tam", label: "Tam Kurban Müşterileri", count: counts.tam + counts.karma },
   ];
   if (counts.karma > 0) {
     tabs.push({ id: "karma", label: "Karma", count: counts.karma });
@@ -122,35 +133,39 @@ export default function MusterilerPage() {
   }
 
   const visibleRows = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return allRows.filter(({ customer, kind }) => {
-      if (activeTab !== "all" && kind !== activeTab) return false;
+    const q = search.trim().toLocaleLowerCase("tr-TR");
+    return allRows.filter(({ customer, kind, sales, pendingShareSales }) => {
+      const mixed = kind === "karma" && (activeTab === "tam" || activeTab === "hisse");
+      if (activeTab === "bekleyen") {
+        if (!pendingShareSales.length) return false;
+      } else if (activeTab !== "all" && kind !== activeTab && !mixed) return false;
       if (!q) return true;
       return (
-        customer.full_name.toLowerCase().includes(q) ||
-        customer.phone.includes(q)
+        customer.full_name.toLocaleLowerCase("tr-TR").includes(q) ||
+        customer.phone.includes(q) ||
+        sales.some((s) => s.sale_code.toLowerCase().includes(q) || s.animal?.ear_tag_no.toLowerCase().includes(q))
       );
     });
   }, [allRows, activeTab, search]);
 
   const hisseSummary = useMemo(() => {
-    const hisseRows = allRows.filter((row) => row.kind === "hisse");
+    const hisseRows = allRows.filter((row) => row.kind === "hisse" || row.kind === "karma");
     let pendingSales = 0;
     let pendingShares = 0;
-    let assignedRecords = 0;
+    let assignedShares = 0;
     for (const row of hisseRows) {
       pendingSales += row.pendingShareSales.length;
       pendingShares += row.pendingShareSales.reduce(
         (acc, sale) => acc + sale.share_count,
         0
       );
-      assignedRecords += row.assignedShareSales.length;
+      assignedShares += row.assignedShareSales.reduce((sum, sale) => sum + sale.share_count, 0);
     }
     return {
       customers: hisseRows.length,
       pendingSales,
       pendingShares,
-      assignedRecords,
+      assignedShares,
     };
   }, [allRows]);
 
@@ -197,7 +212,7 @@ export default function MusterilerPage() {
       window.alert(
         `${c.full_name} adına kayıtlı ${linked.length} satış var (${linked
           .map((s) => s.sale_code)
-          .join(", ")}).\n\nMüşteriyi silmeden önce Satışlar sayfasından bu satışları silin veya "Düzenle" ile başka bir müşteriye aktarın.`
+          .join(", ")}).\n\nMüşteriyi silmeden önce Satış İşlemleri sayfasından bu satışları silin veya "Düzenle" ile başka bir müşteriye aktarın.`
       );
       return;
     }
@@ -223,8 +238,7 @@ export default function MusterilerPage() {
             Müşteri Kayıtları
           </h1>
           <p className="mt-1 text-sm text-[#4E5D55]">
-            Müşteri kaydı yalnızca satış yapıldığı anda oluşur. Hisse müşterileri
-            ile normal (tam kurban) müşterileri ayrı listelenir.
+            Hayvan, kesim planı ve ödeme bilgileri için müşteri adına veya Detay düğmesine dokunun.
           </p>
         </div>
 
@@ -286,12 +300,14 @@ export default function MusterilerPage() {
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Ad soyad veya telefon ara..."
+            placeholder="Ad, telefon, küpe veya belge no ara..."
             className="w-full rounded-xl border border-[#C6D2CB] bg-white py-2 pl-9 pr-3 text-sm text-[#111915] placeholder:text-[#6B7A72] focus:border-[#14532D] focus:outline-none"
           />
         </div>
 
-        {activeTab === "hisse" ? (
+        {activeTab === "bekleyen" ? (
+          <p className="text-sm font-semibold text-amber-900">{visibleRows.length} müşteri · {visibleRows.reduce((n, row) => n + row.pendingShareSales.reduce((sum, sale) => sum + sale.share_count, 0), 0)} hisse için hayvan ataması bekleniyor.</p>
+        ) : activeTab === "hisse" ? (
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 font-semibold text-emerald-900">
               {hisseSummary.customers} hisse müşterisi
@@ -301,7 +317,7 @@ export default function MusterilerPage() {
               {hisseSummary.pendingShares} hisse
             </span>
             <span className="rounded-full border border-sky-200 bg-sky-50 px-2.5 py-1 font-semibold text-sky-900">
-              {hisseSummary.assignedRecords} atanmış kayıt
+              {hisseSummary.assignedShares} atanmış hisse
             </span>
           </div>
         ) : null}
@@ -326,203 +342,74 @@ export default function MusterilerPage() {
                 : "Bu listede müşteri kaydı bulunamadı."}
           </div>
         ) : (
-          <>
-          <div className="divide-y divide-[#EDF2EF] md:hidden">
-            {visibleRows.map(({ customer, kind, sales, totalRemaining, pendingShareSales }) => (
-              <article key={customer.id} className="p-4">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="truncate font-bold text-[#111915]">{customer.full_name}</div>
-                    <a href={`tel:${customer.phone}`} className="mt-1 inline-flex items-center gap-1 text-sm font-medium text-[#14532D]">
-                      <Phone className="h-3.5 w-3.5" />{formatPhoneTR(customer.phone)}
-                    </a>
-                  </div>
-                  <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${kindBadgeClass(kind)}`}>
-                    {CUSTOMER_KIND_LABELS[kind]}
+          <ul className="divide-y divide-[#EDF2EF]">
+            <li className="hidden gap-3 border-l-4 border-transparent bg-slate-50 px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-600 lg:grid lg:grid-cols-[1fr_1fr_0.8fr_1.3fr]">
+              <span>Müşteri / Telefon</span><span>Hayvan / Satış</span><span>Ödeme</span><span className="text-right">İşlemler</span>
+            </li>
+            {visibleRows.map(({ customer, sales, pendingShareSales }) => (
+              <li key={customer.id} className={`grid gap-3 border-l-4 px-4 py-3 text-sm lg:grid-cols-[1fr_1fr_0.8fr_1.3fr] lg:items-center ${
+                pendingShareSales.length ? "border-amber-500 bg-amber-50/60" : "border-transparent hover:bg-[#F6F8F7]/60"
+              }`}>
+                <div className="min-w-0">
+                  <span aria-hidden className="float-left mr-2 mt-1 hidden size-9 place-items-center rounded-full bg-emerald-50 text-xs font-bold text-emerald-800 xl:grid">
+                    {customer.full_name.split(/\s+/).slice(0, 2).map(n => n[0]).join("").toLocaleUpperCase("tr")}
                   </span>
+                  <button type="button" onClick={() => setDetailId(customer.id)}
+                    className="block break-words text-left text-base font-bold hover:text-[#14532D] hover:underline">
+                    {customer.full_name}
+                  </button>
+                  <a href={"tel:" + customer.phone} className="mt-1 inline-flex items-center gap-1.5 whitespace-nowrap font-semibold tabular-nums text-[#14532D] hover:underline">
+                    <Phone className="size-3.5" />{formatPhoneTR(customer.phone)}
+                  </a>
                 </div>
-
-                <div className="mt-3 flex flex-wrap gap-1.5">
-                  {sales.length === 0 ? (
-                    <span className="text-xs text-[#4E5D55]">Satış kaydı yok</span>
-                  ) : sales.map((s) => (
-                    <div key={s.id} className="w-full rounded-lg border border-[#EDF2EF] bg-[#FAFBFA] px-2.5 py-2 text-xs">
-                      <Link href={`/belge/${s.id}`} className="font-bold text-[#14532D]">{s.sale_code}</Link>
-                      <span className="ml-1.5 text-[#4E5D55]">
-                        {s.animal ? `Küpe ${s.animal.ear_tag_no} · ${s.sale_type === "hisse" ? getSaleShareLabel(s) : "Tam Kurban"}` : s.sale_type === "hisse" ? `${getSaleShareLabel(s)} · Atama bekliyor` : "Tam Kurban"}
-                      </span>
+                <div className="space-y-2">
+                  {!sales.length && <span className="text-[#4E5D55]">Satış kaydı yok</span>}
+                  {sales.map((sale) => (
+                    <div key={sale.id} className="space-y-1">
+                      {!sale.animal && (
+                        <span className="flex items-center gap-1.5 font-bold text-amber-900">
+                          <Clock3 className="size-4 text-amber-700" />Hayvan ataması bekliyor
+                        </span>
+                      )}
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className={`rounded-md border px-2 py-1 text-xs font-bold ${kindBadgeClass(sale.sale_type)}`}>
+                          {sale.sale_type === "tam" ? "Tam Kurban" : sale.share_count + " hisse" + (sale.share_unit_price ? " × " + formatCurrency(sale.share_unit_price) : "")}
+                        </span>
+                        {sale.animal && <span className="font-medium">{sale.animal.ear_tag_no}</span>}
+                      </div>
                     </div>
                   ))}
                 </div>
-
-                <div className="mt-3 flex items-center justify-between border-t border-[#EDF2EF] pt-3">
-                  <span className="text-xs text-[#4E5D55]">Kalan Bakiye</span>
-                  <strong className={`text-sm tabular-nums ${totalRemaining > 0 ? "text-[#B91C1C]" : "text-[#15803D]"}`}>{formatCurrency(totalRemaining)}</strong>
-                </div>
-
-                <div className="mt-3 grid grid-cols-2 gap-2">
-                  {pendingShareSales.length > 0 ? (
-                    <Link href={`/panel/hisse-atama?saleId=${encodeURIComponent(pendingShareSales[0].id)}`} className="inline-flex items-center justify-center gap-1 rounded-lg bg-amber-600 px-2.5 py-2 text-xs font-semibold text-white">
-                      <PieChart className="h-3.5 w-3.5" />Hisse Ata
+                <PaymentProgress sales={sales} />
+                <div className="flex flex-wrap items-center gap-2 text-xs font-semibold lg:justify-end">
+                  {pendingShareSales.length > 0 && (
+                    <Link href={"/panel/hisse-atama?saleId=" + pendingShareSales[0].id}
+                      className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-amber-700 px-3 text-white hover:bg-amber-800">
+                      <PieChart className="size-4" />Hisse Ata
                     </Link>
-                  ) : <span />}
-                  <button type="button" onClick={() => openEdit(customer)} className="inline-flex items-center justify-center gap-1 rounded-lg border border-[#DCE3DF] bg-white px-2.5 py-2 text-xs font-semibold text-[#111915]">
-                    <Edit3 className="h-3.5 w-3.5" />Düzenle
+                  )}
+                  <button type="button" onClick={() => setDetailId(customer.id)}
+                    className="inline-flex h-10 items-center gap-1 rounded-lg bg-[#14532D] px-3 text-white hover:bg-[#0F3F22]">
+                    <Info className="size-4" />Detay
                   </button>
-                  <button type="button" onClick={() => handleDelete(customer)} className="col-span-2 inline-flex items-center justify-center gap-1 rounded-lg border border-red-100 px-2.5 py-2 text-xs font-semibold text-red-700">
-                    <Trash2 className="h-3.5 w-3.5" />Sil
+                  <button type="button" onClick={() => openEdit(customer)}
+                    title="Düzenle" aria-label={customer.full_name + " kaydını düzenle"} className="inline-flex h-10 items-center justify-center gap-1 rounded-lg border border-[#DCE3DF] bg-white px-2.5">
+                    <Edit3 className="size-4" /><span className="hidden sm:inline">Düzenle</span>
+                  </button>
+                  <button type="button" onClick={() => handleDelete(customer)} title="Müşteriyi sil"
+                    aria-label={customer.full_name + " kaydını sil"} className="grid size-10 place-items-center rounded-lg border border-red-100 bg-white text-red-700 hover:bg-red-50">
+                    <Trash2 className="size-4" />
                   </button>
                 </div>
-              </article>
+              </li>
             ))}
-          </div>
-          <div className="hidden overflow-x-auto overscroll-x-contain md:block">
-            <table className="w-full min-w-[760px] text-left text-sm">
-              <thead className="border-b border-[#DCE3DF] bg-[#F6F8F7] text-[#4E5D55]">
-                <tr>
-                  <th className="px-5 py-3 font-semibold">Müşteri</th>
-                  <th className="px-4 py-3 font-semibold">Telefon</th>
-                  <th className="px-4 py-3 font-semibold">
-                    Kurban / Hisse Kayıtları
-                  </th>
-                  <th className="px-4 py-3 font-semibold text-right">
-                    Kalan Bakiye
-                  </th>
-                  <th className="px-5 py-3 font-semibold text-right">İşlem</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#EDF2EF]">
-                {visibleRows.map(
-                  ({
-                    customer,
-                    kind,
-                    sales,
-                    totalRemaining,
-                    pendingShareSales,
-                  }) => (
-                    <tr key={customer.id} className="hover:bg-[#F6F8F7]/60">
-                      <td className="px-5 py-3.5">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="font-bold text-[#111915]">
-                            {customer.full_name}
-                          </span>
-                          <span
-                            className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold ${kindBadgeClass(
-                              kind
-                            )}`}
-                          >
-                            {CUSTOMER_KIND_LABELS[kind]}
-                          </span>
-                        </div>
-                        {customer.notes ? (
-                          <div className="mt-0.5 text-xs text-[#4E5D55]">
-                            Not: {customer.notes}
-                          </div>
-                        ) : null}
-                      </td>
-                      <td className="px-4 py-3.5 tabular-nums">
-                        <a
-                          href={`tel:${customer.phone}`}
-                          className="inline-flex items-center gap-1 font-medium text-[#111915] hover:text-[#14532D]"
-                        >
-                          <Phone className="h-3.5 w-3.5 text-[#14532D]" />
-                          {formatPhoneTR(customer.phone)}
-                        </a>
-                      </td>
-                      <td className="px-4 py-3.5">
-                        {sales.length === 0 ? (
-                          <span className="text-xs text-[#4E5D55]">
-                            Satış kaydı yok
-                          </span>
-                        ) : (
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            {sales.map((s) => (
-                              <div
-                                key={s.id}
-                                className="flex flex-wrap items-center gap-1.5 text-xs tabular-nums"
-                              >
-                                <Link
-                                  href={`/belge/${s.id}`}
-                                  className="font-semibold text-[#14532D] hover:underline"
-                                >
-                                  {s.sale_code}
-                                </Link>
-                                {s.animal ? (
-                                  <span className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-900">
-                                    Küpe {s.animal.ear_tag_no} ·{" "}
-                                    {s.sale_type === "hisse"
-                                      ? getSaleShareLabel(s)
-                                      : "Tam Kurban"}
-                                  </span>
-                                ) : s.sale_type === "hisse" ? (
-                                  <Link
-                                    href={`/panel/hisse-atama?saleId=${encodeURIComponent(
-                                      s.id
-                                    )}`}
-                                    className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 font-semibold text-amber-900 transition-colors duration-150 hover:bg-amber-100"
-                                  >
-                                    {getSaleShareLabel(s)} · Atama bekliyor
-                                  </Link>
-                                ) : (
-                                  <span className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 font-semibold text-amber-800">
-                                    {getSaleShareLabel(s)} · Atama bekliyor
-                                  </span>
-                                )}
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </td>
-                      <td
-                        className={`px-4 py-3.5 text-right font-bold tabular-nums ${
-                          totalRemaining > 0
-                            ? "text-[#B91C1C]"
-                            : "text-[#15803D]"
-                        }`}
-                      >
-                        {formatCurrency(totalRemaining)}
-                      </td>
-                      <td className="px-5 py-3.5 text-right">
-                        <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
-                          {pendingShareSales.length > 0 ? (
-                            <Link
-                              href={`/panel/hisse-atama?saleId=${encodeURIComponent(
-                                pendingShareSales[0].id
-                              )}`}
-                              className="inline-flex items-center gap-1 rounded-lg bg-amber-600 px-2.5 py-1.5 text-xs font-semibold text-white transition-colors duration-150 hover:bg-amber-700"
-                            >
-                              <PieChart className="h-3.5 w-3.5" />
-                              Hisse Ata
-                            </Link>
-                          ) : null}
-                          <button
-                            type="button"
-                            onClick={() => openEdit(customer)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-[#DCE3DF] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#111915] hover:bg-[#EDF2EF]"
-                          >
-                            <Edit3 className="h-3.5 w-3.5" />
-                            Düzenle
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDelete(customer)}
-                            title="Müşteriyi sil"
-                            className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                            Sil
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  )
-                )}
-              </tbody>
-            </table>
-          </div>
-          </>
+          </ul>
         )}
       </div>
+
+      {detail && (
+        <CustomerDetails customer={detail.customer} sales={detail.sales} onClose={() => setDetailId(null)} />
+      )}
 
       {modalOpen ? (
         <div

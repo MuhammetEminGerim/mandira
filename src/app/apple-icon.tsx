@@ -30,7 +30,7 @@ export default function AppleIcon() {
             lineHeight: 1,
           }}
         >
-          MK
+          YB
         </div>
         <div
           style={{
@@ -41,7 +41,7 @@ export default function AppleIcon() {
             letterSpacing: "0.08em",
           }}
         >
-          MANDIRA
+          YÖRÜKHAN
         </div>
       </div>
     ),

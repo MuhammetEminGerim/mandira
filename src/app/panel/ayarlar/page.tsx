@@ -165,7 +165,7 @@ function SettingsForm({
 
           <div>
             <label className="block text-sm font-medium text-[#111915]">
-              Mandıra / Çiftlik Adı
+              Çiftlik Adı
             </label>
             <input
               type="text"
@@ -393,7 +393,7 @@ export default function AyarlarPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-extrabold tracking-tight text-[#111915]">
-          Mandıra Ayarları, Çiftlik Logosu ve Kesim Algoritması
+          Çiftlik Ayarları, Çiftlik Logosu ve Kesim Algoritması
         </h1>
         <p className="mt-1 text-sm text-[#4E5D55]">
           Dijital PDF belgelerde görünen çiftlik logosunu, işletme bilgilerini

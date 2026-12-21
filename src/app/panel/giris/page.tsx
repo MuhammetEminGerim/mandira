@@ -34,7 +34,7 @@ export default async function PanelLoginPage({
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src="/farm-logo-default.svg"
-              alt="Mandıra logosu"
+              alt="Yörükhan logosu"
               className="h-12 w-12 rounded-xl border border-[#DCE3DF] bg-white object-contain p-1"
             />
             <div>
@@ -42,7 +42,7 @@ export default async function PanelLoginPage({
                 Yönetim Paneli Girişi
               </h1>
               <p className="mt-0.5 text-sm text-[#4E5D55]">
-                Tek şifre ile yetkili aile ve personel erişimi
+                Yörükhan Besi Çiftliği
               </p>
             </div>
           </div>

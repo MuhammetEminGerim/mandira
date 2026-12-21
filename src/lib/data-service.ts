@@ -1,11 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { paymentEvent } from "@/lib/panel-activity";
 import { getCustomerKind } from "@/lib/customer-segments";
 import {
   extractDigits,
   getSaleShareLabel,
   maskTcNo,
+  PAYMENT_METHOD_LABELS,
   UNASSIGNED_ANIMAL_TEXT,
 } from "@/lib/format";
 import { createInitialSeedStore } from "@/lib/seed-data";
@@ -30,7 +32,7 @@ import type {
   MandiraStore,
   Payment,
   PaymentMethod,
-  PaymentType,
+  PanelActivity,
   PublicInquiryRecord,
   PublicInquiryResponse,
   PublicOverviewResponse,
@@ -94,6 +96,12 @@ function normalizeSettings(raw: Partial<MandiraSettings> | null | undefined): Ma
     ...defaults,
     ...(raw ?? {}),
     id: 1,
+    business_name: !raw?.business_name?.trim() || raw.business_name.trim() === "Bereket Besi & Kurbanlık Çiftliği"
+      ? defaults.business_name
+      : raw.business_name,
+    // Eski deneme hesabını gerçek bir tahsilat hesabı gibi belgede göstermeyin.
+    iban_info: raw?.iban_info === "TR12 0001 0012 3456 7890 1234 56 (Ziraat Bankası - Bereket Besi)"
+      ? "" : raw?.iban_info ?? "",
     share_tiers: normalizeShareTiers(raw?.share_tiers, defaults.share_tiers),
     logo_url: raw?.logo_url ?? null,
     slaughter_start_time:
@@ -138,7 +146,11 @@ function normalizeStore(parsed: MandiraStore): MandiraStore {
   const animalMap = new Map<string, Animal>(animals.map((a) => [a.id, a]));
   const sales: Sale[] = (parsed.sales ?? []).map((s) => {
     const animal = s.animal_id ? animalMap.get(s.animal_id) : undefined;
-    const saleType = s.sale_type === "hisse" ? "hisse" : "tam";
+    // 0003 öncesindeki satışlar türsüz veya varsayılan "tam" olarak gelir.
+    // Hisseli hayvanda kapasitenin bir kısmını alan kayıt bir hisse satışıdır.
+    const legacyShare = animal?.sale_mode === "hisseli" &&
+      (!s.sale_type || Number(s.share_count) < Number(animal.total_shares));
+    const saleType: SaleType = s.sale_type === "hisse" || legacyShare ? "hisse" : "tam";
     const saleMode: SaleMode =
       saleType === "hisse" ? "hisseli" : animal?.sale_mode ?? "hisseli";
     const deliveryType = normalizeDeliveryType(
@@ -176,6 +188,7 @@ function normalizeStore(parsed: MandiraStore): MandiraStore {
     payments: parsed.payments ?? [],
     settings,
     whatsapp_logs: parsed.whatsapp_logs ?? [],
+    activity: parsed.activity ?? [],
   };
 }
 
@@ -187,7 +200,8 @@ async function readLocalStore(): Promise<MandiraStore> {
       throw new Error("Invalid local DB shape");
     }
     return normalizeStore(parsed);
-  } catch {
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     const seeded = createInitialSeedStore();
     await writeLocalStore(seeded);
     return seeded;
@@ -377,7 +391,7 @@ function buildSnapshotFromStore(store: MandiraStore): AdminSnapshot {
 
   const summary: DashboardSummary = {
     total_animals: animals.length,
-    sold_animals_count: soldAnimalIds.size,
+    sold_animals_count: animals.filter((a) => a.available_shares === 0).length,
     buyukbas_count: animals.filter((a) => a.species === "buyukbas").length,
     kucukbas_count: animals.filter((a) => a.species === "kucukbas").length,
     total_shares_capacity: hisseliAnimals.reduce(
@@ -403,10 +417,10 @@ function buildSnapshotFromStore(store: MandiraStore): AdminSnapshot {
       0
     ),
     scheduled_slaughter_count: animals.filter(
-      (a) => a.delivery_type !== "canli_teslim"
+      (a) => soldAnimalIds.has(a.id) && a.delivery_type !== "canli_teslim"
     ).length,
     live_delivery_count: animals.filter(
-      (a) => a.delivery_type === "canli_teslim"
+      (a) => soldAnimalIds.has(a.id) && a.delivery_type === "canli_teslim"
     ).length,
   };
 
@@ -417,6 +431,7 @@ function buildSnapshotFromStore(store: MandiraStore): AdminSnapshot {
 
   return {
     animals,
+    activity: store.activity,
     customers: [...store.customers].sort(
       (a, b) =>
         new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
@@ -465,12 +480,55 @@ export interface CreateAnimalInput {
   total_shares: number;
   total_price: number;
   share_price?: number;
+  share_tier_price?: number | null;
   photo_url?: string | null;
   pen_no?: string | null;
   slaughter_day?: number;
   slaughter_order_no?: number | null;
   estimated_slaughter_time?: string | null;
   notes?: string | null;
+}
+
+async function resolveAnimalTier(
+  mode: SaleMode,
+  requested: number | null | undefined,
+  current?: Pick<Animal, "id" | "share_tier_price">,
+  localStore?: MandiraStore
+): Promise<number | null> {
+  const previous = current?.share_tier_price ?? null;
+  const tier = mode === "tekil" ? null : requested === undefined ? previous : requested;
+  if (tier === previous) return tier;
+
+  let tiers: ShareTier[];
+  let assignedPrices: (number | null)[] = [];
+  const supabase = createSupabaseAdminClient();
+  if (supabase) {
+    const { data, error } = await supabase
+      .from("mandira_settings").select("share_tiers").eq("id", 1).maybeSingle();
+    if (error) throw new Error(error.message);
+    tiers = normalizeSettings(data).share_tiers;
+    if (current) {
+      const result = await supabase
+        .from("sales").select("share_unit_price")
+        .eq("animal_id", current.id).eq("sale_type", "hisse").neq("sale_status", "iptal");
+      if (result.error) throw new Error(result.error.message);
+      assignedPrices = result.data.map((sale) => sale.share_unit_price);
+    }
+  } else {
+    const store = localStore ?? await readLocalStore();
+    tiers = store.settings.share_tiers;
+    assignedPrices = store.sales
+      .filter((sale) => sale.animal_id === current?.id &&
+        sale.sale_status !== "iptal" && sale.sale_type === "hisse")
+      .map((sale) => sale.share_unit_price);
+  }
+  if (tier != null && !tiers.some(({ price }) => price === tier)) {
+    throw new Error("Geçerli bir hisse tipi seçin.");
+  }
+  if (assignedPrices.some((price) => price != null && Number(price) !== tier)) {
+    throw new Error("Bu kurbanlığa atanmış hisselerle uyuşmayan bir tip seçilemez. Önce atamaları kaldırın.");
+  }
+  return tier;
 }
 
 export async function createAnimal(input: CreateAnimalInput): Promise<Animal> {
@@ -480,6 +538,7 @@ export async function createAnimal(input: CreateAnimalInput): Promise<Animal> {
   }
 
   const saleMode: SaleMode = input.sale_mode === "tekil" ? "tekil" : "hisseli";
+  const tier = await resolveAnimalTier(saleMode, input.share_tier_price);
   const deliveryType = normalizeDeliveryType(input.delivery_type, saleMode);
   const totalShares =
     saleMode === "tekil"
@@ -532,6 +591,7 @@ export async function createAnimal(input: CreateAnimalInput): Promise<Animal> {
           total_shares: totalShares,
           total_price: totalPrice,
           share_price: sharePrice,
+          share_tier_price: tier,
           photo_url: input.photo_url || null,
           pen_no: input.pen_no?.trim() || null,
           slaughter_day: slaughterDay,
@@ -577,7 +637,7 @@ export async function createAnimal(input: CreateAnimalInput): Promise<Animal> {
   const now = new Date().toISOString();
   const created: Animal = {
     id: `ani-${randomUUID().slice(0, 8)}`,
-    share_tier_price: null,
+    share_tier_price: tier,
     ear_tag_no: earTag,
     species: input.species,
     breed:
@@ -648,6 +708,18 @@ export async function updateAnimal(
 
       const nextSaleMode: SaleMode =
         (patch.sale_mode ?? existing.sale_mode) === "tekil" ? "tekil" : "hisseli";
+      if (nextSaleMode !== existing.sale_mode || patch.total_shares != null) {
+        const { data, error } = await supabase.from("sales").select("share_count")
+          .eq("animal_id", id).neq("sale_status", "iptal");
+        if (error) throw new Error(error.message);
+        const occupied = data.reduce((sum, sale) => sum + Number(sale.share_count), 0);
+        if (occupied && nextSaleMode !== existing.sale_mode) {
+          throw new Error("Aktif satışı olan hayvanın satış modeli değiştirilemez.");
+        }
+        if (patch.total_shares != null && patch.total_shares < occupied) {
+          throw new Error(`Bu hayvana zaten ${occupied} hisse atanmış.`);
+        }
+      }
       const nextDeliveryType = normalizeDeliveryType(
         patch.delivery_type ?? existing.delivery_type,
         nextSaleMode
@@ -683,6 +755,7 @@ export async function updateAnimal(
         .update({
           ...patch,
           sale_mode: nextSaleMode,
+          share_tier_price: await resolveAnimalTier(nextSaleMode, patch.share_tier_price, existing),
           delivery_type: nextDeliveryType,
           slaughter_day: nextDay,
           slaughter_order_no: nextOrderNo,
@@ -712,6 +785,9 @@ export async function updateAnimal(
     .reduce((acc, s) => acc + s.share_count, 0);
 
   const nextSaleMode: SaleMode = patch.sale_mode ?? current.sale_mode;
+  if (soldShares && nextSaleMode !== current.sale_mode) {
+    throw new Error("Aktif satışı olan hayvanın satış modeli değiştirilemez.");
+  }
   const nextDeliveryType = normalizeDeliveryType(
     patch.delivery_type ?? current.delivery_type,
     nextSaleMode
@@ -800,10 +876,7 @@ export async function updateAnimal(
     total_shares: nextTotalShares,
     total_price: nextTotalPrice,
     share_price: nextSharePrice,
-    share_tier_price:
-      patch.share_tier_price !== undefined
-        ? patch.share_tier_price
-        : current.share_tier_price,
+    share_tier_price: await resolveAnimalTier(nextSaleMode, patch.share_tier_price, current, store),
     photo_url:
       patch.photo_url !== undefined ? patch.photo_url : current.photo_url,
     pen_no: patch.pen_no !== undefined ? patch.pen_no : current.pen_no,
@@ -980,7 +1053,7 @@ export async function deleteCustomer(id: string): Promise<void> {
   if (linkedSales.length > 0) {
     const codes = linkedSales.map((s) => s.sale_code).join(", ");
     throw new Error(
-      `${customer.full_name} adına kayıtlı ${linkedSales.length} satış var (${codes}). Önce Satışlar sayfasından bu satışları silin veya başka müşteriye aktarın.`
+      `${customer.full_name} adına kayıtlı ${linkedSales.length} satış var (${codes}). Önce Satış İşlemleri sayfasından bu satışları silin veya başka müşteriye aktarın.`
     );
   }
 
@@ -1709,6 +1782,30 @@ export async function consolidateShareSales(): Promise<ConsolidateShareSalesResu
   return { mergedGroups: mergePlans.length, removedSales };
 }
 
+async function prepareShareAssignment(
+  animal: AnimalWithOccupancy,
+  animals: AnimalWithOccupancy[],
+  tier: number | null
+) {
+  const patch: UpdateAnimalInput = {};
+  if (animal.share_tier_price == null && tier != null) patch.share_tier_price = tier;
+  // Boş hayvanın arşivdeki sırası başka bir satışta kullanılmış olabilir.
+  if (!animal.active_sales_count) {
+    const occupied = animals.filter((other) =>
+      other.active_sales_count > 0 && other.slaughter_day === animal.slaughter_day &&
+      other.delivery_type !== "canli_teslim"
+    );
+    if (!animal.slaughter_order_no || occupied.some((other) =>
+      other.slaughter_order_no === animal.slaughter_order_no
+    )) {
+      patch.slaughter_order_no = occupied.reduce(
+        (max, other) => Math.max(max, other.slaughter_order_no ?? 0), 0
+      ) + 1;
+    }
+  }
+  if (Object.keys(patch).length) await updateAnimal(animal.id, patch);
+}
+
 /**
  * Hisse satışını hisseli bir hayvana atar (animalId) veya atamayı kaldırır (null).
  * Kurallar:
@@ -1750,9 +1847,7 @@ export async function assignShareSale(
         `Bu kurbanda ${animal.available_shares} boş hisse var; müşterinin ${sale.share_count} hissesi aynı hayvana sığmıyor.`
       );
     }
-    if (animal.share_tier_price == null && sale.share_unit_price != null) {
-      await updateAnimal(animal.id, { share_tier_price: sale.share_unit_price });
-    }
+    await prepareShareAssignment(animal, snapshot.animals, sale.share_unit_price);
   }
 
   if (isSupabaseConfigured()) {
@@ -1760,7 +1855,7 @@ export async function assignShareSale(
     if (supabase) {
       const { error } = await supabase
         .from("sales")
-        .update({ animal_id: animalId, delivery_type: "kesim_ve_sokum" })
+        .update({ sale_type: "hisse", animal_id: animalId, delivery_type: "kesim_ve_sokum" })
         .eq("id", saleId);
       if (error) throw new Error(error.message);
       const full = await getSaleById(saleId);
@@ -1849,9 +1944,7 @@ export async function assignShareSales(
         `Bu kurbanda ${animal.available_shares} boş hisse var; toplam ${totalShares} hisse aynı hayvana sığmıyor.`
       );
     }
-    if (animal.share_tier_price == null && groupTier != null) {
-      await updateAnimal(animal.id, { share_tier_price: groupTier });
-    }
+    await prepareShareAssignment(animal, snapshot.animals, groupTier);
   }
 
   if (isSupabaseConfigured()) {
@@ -1859,7 +1952,7 @@ export async function assignShareSales(
     if (supabase) {
       const { error } = await supabase
         .from("sales")
-        .update({ animal_id: animalId, delivery_type: "kesim_ve_sokum" })
+        .update({ sale_type: "hisse", animal_id: animalId, delivery_type: "kesim_ve_sokum" })
         .in("id", uniqueIds);
       if (error) throw new Error(error.message);
       const refreshed = await getAdminSnapshot();
@@ -1903,107 +1996,174 @@ export async function assignShareSales(
 
 export interface AddPaymentInput {
   amount: number;
+  expected_remaining: number;
   payment_method: PaymentMethod;
-  payment_type?: PaymentType;
-  received_by?: string | null;
+  received_by: string;
   note?: string | null;
 }
+
+// Yerel önizlemede eşzamanlı iki tahsilat aynı bakiyeyi kullanmasın.
+let localPaymentQueue = Promise.resolve();
 
 export async function addPayment(
   saleId: string,
   input: AddPaymentInput
 ): Promise<SaleWithDetails> {
-  const amount = Math.max(0, Number(input.amount) || 0);
-  if (amount <= 0) {
-    throw new Error("Tahsilat tutarı 0'dan büyük olmalıdır.");
+  const { amount, payment_method, expected_remaining } = input;
+  if (!Number.isSafeInteger(amount) || amount <= 0) {
+    throw new Error("Tutarı pozitif, tam TL olarak girin.");
+  }
+  if (!Number.isFinite(expected_remaining) || expected_remaining <= 0) {
+    throw new Error("Güncel bakiye için listeyi yenileyin.");
+  }
+  if (!["nakit", "iban_havale", "kredi_karti"].includes(payment_method)) {
+    throw new Error("Ödeme yöntemi seçin.");
+  }
+  const note = input.note?.trim() || null;
+  if (note === "Satış kaydı kapora ödemesi") throw new Error("Bu not kapora kayıtlarına ayrılmıştır.");
+  if (note && note.length > 250) throw new Error("Not en fazla 250 karakter olabilir.");
+  const received_by = input.received_by.trim();
+  const supabase = createSupabaseAdminClient();
+  if (supabase) {
+    const { error } = await supabase.rpc("record_sale_payment", {
+      p_sale_id: saleId,
+      p_amount: amount,
+      p_expected_remaining: expected_remaining,
+      p_method: payment_method,
+      p_received_by: received_by,
+      p_note: note,
+    });
+    if (error) throw new Error(error.message);
+    const { sale } = await getSaleById(saleId);
+    if (!sale) throw new Error("Tahsilat kaydedildi. Güncel bakiye için listeyi yenileyin.");
+    return sale;
   }
 
-  if (isSupabaseConfigured()) {
-    const supabase = createSupabaseAdminClient();
-    if (supabase) {
-      const { data: saleRow, error: fetchErr } = await supabase
-        .from("sales")
-        .select("*")
-        .eq("id", saleId)
-        .single();
-      if (fetchErr || !saleRow) throw new Error("Satış kaydı bulunamadı.");
-
-      const nextPaid = Number(saleRow.paid_amount) + amount;
-      const nextRemaining = Math.max(0, Number(saleRow.agreed_price) - nextPaid);
-      const nextStatus: SaleStatus =
-        saleRow.sale_status === "iptal"
-          ? "iptal"
-          : nextRemaining === 0
-            ? "tamamlandi"
-            : "aktif";
-
-      const { error: payErr } = await supabase.from("payments").insert({
-        sale_id: saleId,
-        amount,
-        payment_method: input.payment_method,
-        payment_type:
-          input.payment_type ??
-          (nextRemaining === 0 ? "kalan_tahsilat" : "ara_odeme"),
-        received_by: input.received_by?.trim() || "Yetkili",
-        note: input.note?.trim() || null,
-      });
-      if (payErr) throw new Error(payErr.message);
-
-      const { error: updErr } = await supabase
-        .from("sales")
-        .update({
-          paid_amount: nextPaid,
-          sale_status: nextStatus,
-        })
-        .eq("id", saleId);
-      if (updErr) throw new Error(updErr.message);
-
-      const refreshed = await getSaleById(saleId);
-      if (!refreshed.sale) throw new Error("Satış güncellenemedi.");
-      return refreshed.sale;
+  const result = localPaymentQueue.then(async () => {
+    const store = await readLocalStore();
+    const sale = store.sales.find((row) => row.id === saleId);
+    if (!sale) throw new Error("Satış kaydı bulunamadı.");
+    if (sale.sale_status === "iptal") throw new Error("İptal edilen satışa ödeme girilemez.");
+    const balance = sale.agreed_price - sale.paid_amount;
+    if (balance <= 0) throw new Error("Bu satışın borcu kapandı.");
+    if (expected_remaining !== balance) {
+      throw new Error("Bakiye değişti. Listeyi yenileyip tahsilat geçmişini kontrol edin.");
     }
-  }
-
-  const store = await readLocalStore();
-  const idx = store.sales.findIndex((s) => s.id === saleId);
-  if (idx === -1) throw new Error("Satış kaydı bulunamadı.");
-
-  const sale = store.sales[idx];
-  const nextPaid = Number(sale.paid_amount) + amount;
-  const nextRemaining = Math.max(0, Number(sale.agreed_price) - nextPaid);
-  const now = new Date().toISOString();
-
-  store.payments.push({
-    id: `pay-${randomUUID().slice(0, 8)}`,
-    sale_id: saleId,
-    amount,
-    payment_method: input.payment_method,
-    payment_type:
-      input.payment_type ??
-      (nextRemaining === 0 ? "kalan_tahsilat" : "ara_odeme"),
-    received_by: input.received_by?.trim() || "Yetkili",
-    note: input.note?.trim() || null,
-    paid_at: now,
+    if (amount > balance) throw new Error("Ödeme kalan borcu aşamaz.");
+    const now = new Date().toISOString();
+    const settled = amount === balance;
+    store.payments.push({
+      id: "pay-" + randomUUID(),
+      sale_id: saleId,
+      amount, payment_method, received_by, note,
+      payment_type: settled ? "kalan_tahsilat" : "ara_odeme",
+      paid_at: now,
+    });
+    sale.paid_amount += amount;
+    sale.remaining_amount = balance - amount;
+    sale.sale_status = settled ? "tamamlandi" : "aktif";
+    sale.updated_at = now;
+    const updated = buildSnapshotFromStore(store).sales.find((s) => s.id === saleId);
+    if (!updated) throw new Error("Satış kaydı okunamadı.");
+    await writeLocalStore(store);
+    return updated;
   });
+  localPaymentQueue = result.then(() => {}, () => {});
+  return result;
+}
 
-  store.sales[idx] = {
-    ...sale,
-    paid_amount: nextPaid,
-    remaining_amount: nextRemaining,
-    sale_status:
-      sale.sale_status === "iptal"
-        ? "iptal"
-        : nextRemaining === 0
-          ? "tamamlandi"
-          : "aktif",
-    updated_at: now,
-  };
+type PaymentChange = {
+  previous_amount: number;
+  expected_remaining: number;
+  previous_method: PaymentMethod;
+  previous_note: string | null;
+  amount: number | null;
+  payment_method: PaymentMethod;
+  note: string | null;
+};
 
-  await writeLocalStore(store);
-  const refreshed = buildSnapshotFromStore(store);
-  const found = refreshed.sales.find((s) => s.id === saleId);
-  if (!found) throw new Error("Satış kaydı okunamadı.");
-  return found;
+export async function changePayment(
+  saleId: string, paymentId: string, change: PaymentChange, actor: string
+) {
+  const { amount, payment_method, expected_remaining, previous_amount } = change;
+  if (amount !== null && (!Number.isSafeInteger(amount) || amount <= 0)) {
+    throw new Error("Tutarı pozitif, tam TL olarak girin.");
+  }
+  if (!Number.isFinite(expected_remaining) || !Number.isFinite(previous_amount)) {
+    throw new Error("Tahsilat geçmişini yenileyin.");
+  }
+  if (amount !== null && !["nakit", "iban_havale", "kredi_karti"].includes(payment_method)) {
+    throw new Error("Ödeme yöntemi seçin.");
+  }
+  const note = change.note?.trim() || null;
+  if (note === "Satış kaydı kapora ödemesi" && change.previous_note !== note) throw new Error("Bu not kapora kayıtlarına ayrılmıştır.");
+  if (note && note.length > 250) throw new Error("Not en fazla 250 karakter olabilir.");
+  const supabase = createSupabaseAdminClient();
+  if (supabase) {
+    const { error } = await supabase.rpc("correct_sale_payment", {
+      p_sale: saleId, p_payment: paymentId, p_expected: expected_remaining,
+      p_previous: previous_amount, p_previous_method: change.previous_method,
+      p_previous_note: change.previous_note ?? null, p_amount: amount,
+      p_method: payment_method ?? null, p_note: note, p_actor: actor,
+    });
+    if (error) throw new Error(error.message);
+    return (await getSaleById(saleId)).sale;
+  }
+  const result = localPaymentQueue.then(async () => {
+    const store = await readLocalStore();
+    const sale = store.sales.find((s) => s.id === saleId);
+    const payment = store.payments.find((p) => p.sale_id === saleId && p.id === paymentId);
+    if (!sale || !payment) throw new Error("Tahsilat bulunamadı. Listeyi yenileyin.");
+    if (sale.sale_status === "iptal") throw new Error("İptal edilen satış değiştirilemez.");
+    if (payment.amount !== previous_amount || sale.remaining_amount !== expected_remaining ||
+        payment.payment_method !== change.previous_method || (payment.note ?? null) !== (change.previous_note ?? null)) {
+      throw new Error("Kayıt değişti. Listeyi yenileyip tekrar deneyin.");
+    }
+    const delta = (amount ?? 0) - payment.amount;
+    const paid = sale.paid_amount + delta;
+    if (paid < 0 || paid > sale.agreed_price) throw new Error("Tahsilat toplamı satış tutarını aşamaz veya negatif olamaz.");
+    const original = { ...payment };
+    const originalMethod = payment.payment_method;
+    const deposit = payment.payment_type === "kapora" || payment.note === "Satış kaydı kapora ödemesi";
+    if (amount === null) {
+      store.payments = store.payments.filter((row) => row !== payment);
+    } else {
+      Object.assign(payment, { amount, payment_method, note });
+      if (deposit) payment.payment_type = "kapora";
+    }
+    sale.paid_amount = paid;
+    sale.deposit_amount = Math.max(0, Math.min(paid, sale.deposit_amount + (deposit ? delta : 0)));
+    sale.remaining_amount = sale.agreed_price - paid;
+    sale.sale_status = sale.remaining_amount === 0 ? "tamamlandi" : "aktif";
+    sale.updated_at = new Date().toISOString();
+    const history = store.payments.filter((p) => p.sale_id === saleId)
+      .sort((a, b) => Date.parse(b.paid_at) - Date.parse(a.paid_at));
+    for (const p of history) {
+      if (p.payment_type === "kapora") continue;
+      if (p.note === "Satış kaydı kapora ödemesi") p.payment_type = "kapora";
+      else p.payment_type = !sale.remaining_amount && p === history[0] ? "kalan_tahsilat" : "ara_odeme";
+    }
+    const updated = buildSnapshotFromStore(store).sales.find((s) => s.id === saleId);
+    if (!updated) throw new Error("Satış kaydı bulunamadı.");
+    const event: PanelActivity = {
+      id: randomUUID(), created_at: sale.updated_at, actor, source_id: paymentId,
+      title: amount === null ? "Tahsilat silindi" : "Tahsilat düzeltildi",
+      detail: [updated.customer.full_name, sale.sale_code, previous_amount.toLocaleString("tr-TR") + " ₺" +
+        (amount === null ? "" : " → " + amount.toLocaleString("tr-TR") + " ₺")].join(" · "),
+    };
+    if (amount !== null && originalMethod !== payment_method) {
+      event.detail += " · " + PAYMENT_METHOD_LABELS[originalMethod] + " → " + PAYMENT_METHOD_LABELS[payment_method];
+    }
+    const activity = store.activity ?? [];
+    if (!activity.some(row => row.source_id === paymentId)) {
+      activity.push({ ...paymentEvent(updated, original), source_id: paymentId });
+    }
+    store.activity = [event, ...activity];
+    await writeLocalStore(store);
+    return updated;
+  });
+  localPaymentQueue = result.then(() => {}, () => {});
+  return result;
 }
 
 export async function updateSettings(
@@ -2123,7 +2283,7 @@ export async function getPublicOverview(): Promise<PublicOverviewResponse> {
   const snapshot = await getAdminSnapshot();
 
   const schedule = snapshot.animals
-    .filter((animal) => animal.delivery_type !== "canli_teslim")
+    .filter((animal) => animal.active_sales_count > 0 && animal.delivery_type !== "canli_teslim")
     .map((animal) => ({
       animal_id: animal.id,
       ear_tag_no: animal.ear_tag_no,

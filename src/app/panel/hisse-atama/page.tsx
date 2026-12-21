@@ -19,8 +19,6 @@ interface PendingGroup {
   customer: SaleWithDetails["customer"];
   sales: SaleWithDetails[];
   shareCount: number;
-  paidAmount: number;
-  remainingAmount: number;
   oldestAt: number;
 }
 
@@ -30,11 +28,7 @@ function HisseAtamaContent() {
   const urlAnimalId = searchParams.get("animalId");
 
   const { snapshot, loading, refresh } = usePanel();
-  const tiers = useMemo(
-    () => snapshot?.settings.share_tiers ?? [],
-    [snapshot?.settings.share_tiers]
-  );
-  const [tierChoice, setTierChoice] = useState<number | null>(null);
+  const [tierChoice, setTierChoice] = useState<number | null | undefined>(undefined);
   const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(
     null
   );
@@ -72,10 +66,23 @@ function HisseAtamaContent() {
   );
   const targetAnimalId = targetAnimal?.id ?? null;
 
+  // Eski satışlarda hisse tipi bulunmayabilir. Atama kaldırılınca bu kayıtlar da erişilebilir kalır.
+  const tiers = useMemo(() => {
+    const options: { price: number | null; target_meat_kg: number | null }[] =
+      [...(snapshot?.settings.share_tiers ?? [])];
+    for (const sale of activeShareSales) {
+      const price = sale.share_unit_price;
+      if ((!sale.animal_id || price != null) && !options.some((t) => t.price === price)) {
+        options.push({ price, target_meat_kg: null });
+      }
+    }
+    return options;
+  }, [snapshot?.settings.share_tiers, activeShareSales]);
+
   const pendingShareCountByTier = useMemo(() => {
-    const map = new Map<number, number>();
+    const map = new Map<number | null, number>();
     for (const s of activeShareSales) {
-      if (s.animal_id || s.share_unit_price == null) continue;
+      if (s.animal_id) continue;
       map.set(
         s.share_unit_price,
         (map.get(s.share_unit_price) ?? 0) + s.share_count
@@ -86,13 +93,11 @@ function HisseAtamaContent() {
 
   // URL'den satış veya hayvan geldiyse ilgili hisse tipiyle açılır;
   // yoksa bekleyen hissesi olan ilk tipe, o da yoksa ilk tipe düşer
-  const defaultTier =
-    (urlSale?.sale_type === "hisse" ? urlSale.share_unit_price : null) ??
-    targetAnimal?.share_tier_price ??
-    tiers.find((t) => (pendingShareCountByTier.get(t.price) ?? 0) > 0)?.price ??
-    tiers[0]?.price ??
-    null;
-  const tier = tierChoice ?? defaultTier;
+  const preferred = tiers.find((t) => (pendingShareCountByTier.get(t.price) ?? 0) > 0);
+  const defaultTier = urlSale?.sale_type === "hisse"
+    ? urlSale.share_unit_price
+    : targetAnimal?.share_tier_price ?? (preferred ? preferred.price : tiers[0]?.price ?? null);
+  const tier = tiers.some((t) => t.price === tierChoice) ? tierChoice ?? null : defaultTier;
 
   // Atama bekleyenler: en eski kayıt en üstte (önce gelen önce yerleşir)
   const pending = useMemo(
@@ -116,16 +121,12 @@ function HisseAtamaContent() {
           customer: sale.customer,
           sales: [],
           shareCount: 0,
-          paidAmount: 0,
-          remainingAmount: 0,
           oldestAt: new Date(sale.created_at).getTime(),
         };
         map.set(sale.customer_id, group);
       }
       group.sales.push(sale);
       group.shareCount += Number(sale.share_count);
-      group.paidAmount += Number(sale.paid_amount);
-      group.remainingAmount += Number(sale.remaining_amount);
       group.oldestAt = Math.min(
         group.oldestAt,
         new Date(sale.created_at).getTime()
@@ -157,14 +158,14 @@ function HisseAtamaContent() {
 
   const salesByAnimal = useMemo(() => {
     const map = new Map<string, SaleWithDetails[]>();
-    for (const s of snapshot?.sales ?? []) {
+    for (const s of activeShareSales) {
       if (s.sale_status === "iptal" || !s.animal_id) continue;
       const arr = map.get(s.animal_id) ?? [];
       arr.push(s);
       map.set(s.animal_id, arr);
     }
     return map;
-  }, [snapshot?.sales]);
+  }, [activeShareSales]);
 
   // Bu hisse tipine uygun hisseli kurbanlıklar: URL'den seçilen, tipi eşleşen, sonra boş olanlar
   const animals = useMemo(
@@ -308,7 +309,7 @@ function HisseAtamaContent() {
             const active = t.price === tier;
             return (
               <button
-                key={t.price}
+                key={t.price ?? "legacy"}
                 type="button"
                 role="tab"
                 aria-selected={active}
@@ -324,13 +325,13 @@ function HisseAtamaContent() {
                     : "text-[#4E5D55] hover:bg-[#EDF2EF] hover:text-[#111915]"
                 }`}
               >
-                {formatCurrency(t.price)} Hisse
+                {t.price == null ? "Tipi belirtilmemiş" : formatCurrency(t.price) + " Hisse"}
                 <span
                   className={`ml-1.5 text-xs font-medium ${
                     active ? "text-[#BBF7D0]" : "text-[#6B7A72]"
                   }`}
                 >
-                  ({pendingShareCountByTier.get(t.price) ?? 0} hisse)
+                  ({pendingShareCountByTier.get(t.price) ?? 0} bekleyen hisse)
                 </span>
               </button>
             );
@@ -433,11 +434,6 @@ function HisseAtamaContent() {
                         </div>
                         <span className="shrink-0 rounded-lg bg-[#14532D] px-2.5 py-1 text-center text-sm font-extrabold text-white tabular-nums">
                           {group.shareCount} Hisse
-                          {tier != null ? (
-                            <span className="block text-[10px] font-semibold text-[#BBF7D0]">
-                              {formatCurrency(tier)} / hisse
-                            </span>
-                          ) : null}
                         </span>
                       </div>
                       {group.sales.length > 1 ? (
@@ -446,20 +442,6 @@ function HisseAtamaContent() {
                           atanacak
                         </div>
                       ) : null}
-                      <div className="mt-2 flex items-center justify-between text-xs tabular-nums">
-                        <span className="text-[#4E5D55]">
-                          Ödenen: {formatCurrency(group.paidAmount)}
-                        </span>
-                        <span
-                          className={
-                            group.remainingAmount > 0
-                              ? "font-semibold text-[#B91C1C]"
-                              : "font-semibold text-[#15803D]"
-                          }
-                        >
-                          Kalan: {formatCurrency(group.remainingAmount)}
-                        </span>
-                      </div>
                     </button>
                   );
                 })}
@@ -498,7 +480,7 @@ function HisseAtamaContent() {
               <div className="rounded-2xl border border-[#DCE3DF] bg-white p-6 text-center text-sm text-[#4E5D55]">
                 Bu hisse tipine uygun hisseli kurbanlık yok.
                 <div className="mt-1">
-                  Kurbanlıklar sayfasından satış şekli &quot;Hisseli&quot;
+                  Hayvanlar sayfasından satış şekli &quot;Hisseli&quot;
                   olan bir kurbanlık ekleyin.
                 </div>
                 <div className="mt-3">
@@ -506,7 +488,7 @@ function HisseAtamaContent() {
                     href="/panel/kurbanliklar"
                     className="inline-flex items-center gap-1.5 rounded-xl border border-[#DCE3DF] bg-white px-3.5 py-2 text-sm font-semibold text-[#111915] hover:bg-[#EDF2EF]"
                   >
-                    Kurbanlıklara Git
+                    Hayvanlara Git
                   </Link>
                 </div>
               </div>
@@ -636,8 +618,7 @@ function AnimalCard({
           </div>
           {animal.share_tier_price == null ? (
             <div className="mt-1 text-xs font-medium text-amber-800">
-              Hisse tipi belirtilmemiş; ilk atamada{" "}
-              {tier ? formatCurrency(tier) : ""} olarak işaretlenir.
+              {tier ? "İlk atamada " + formatCurrency(tier) + " olarak işaretlenir." : "Hisse tipi belirtilmemiş."}
             </div>
           ) : (
             <div className="mt-1 inline-flex items-center rounded-full border border-[#BBF7D0] bg-[#ECFDF3] px-2 py-0.5 text-xs font-semibold text-[#14532D] tabular-nums">
@@ -685,10 +666,6 @@ function AnimalCard({
             const canUnassign = holder.sales.every(
               (sale) => sale.sale_type === "hisse"
             );
-            const holderTierPrice =
-              holder.sales[0]?.share_unit_price ??
-              animal.share_tier_price ??
-              tier;
             return (
               <li
                 key={holder.customer.id}
@@ -700,9 +677,6 @@ function AnimalCard({
                   </span>
                   <span className="ml-1.5 text-xs text-[#4E5D55] tabular-nums">
                     {holder.shareCount} hisse
-                    {holderTierPrice != null
-                      ? ` · ${formatCurrency(holderTierPrice)} / hisse`
-                      : ""}
                     {holder.sales.length > 1
                       ? ` · ${holder.sales.length} kayıt`
                       : ` · ${holder.sales[0].sale_code}`}

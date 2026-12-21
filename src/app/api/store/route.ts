@@ -1,3 +1,4 @@
+import { readActivity } from "@/lib/panel-activity";
 import { NextResponse } from "next/server";
 import { requireAdminApi } from "@/lib/auth";
 import { getAdminSnapshot } from "@/lib/data-service";
@@ -10,6 +11,7 @@ export async function GET() {
 
   try {
     const snapshot = await getAdminSnapshot();
+    snapshot.activity = await readActivity(snapshot);
     return NextResponse.json(snapshot);
   } catch (err) {
     const message =

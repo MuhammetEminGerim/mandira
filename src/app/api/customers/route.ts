@@ -25,7 +25,7 @@ export async function POST() {
   return NextResponse.json(
     {
       error:
-        "Müşteri kaydı yalnızca satış kaydedilirken oluşturulur. Lütfen Satışlar ekranından yeni satış oluşturun.",
+        "Müşteri kaydı yalnızca satış kaydedilirken oluşturulur. Lütfen Satış İşlemleri ekranından yeni satış oluşturun.",
     },
     { status: 400 }
   );

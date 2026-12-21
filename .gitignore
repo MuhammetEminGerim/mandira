@@ -30,7 +30,10 @@ yarn-error.log*
 
 # local demo database
 /data/local-db.json
+/data/local-db-backup-*.json
 
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+/data/panel-activity.jsonl

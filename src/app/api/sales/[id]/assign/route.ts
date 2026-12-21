@@ -1,3 +1,4 @@
+import { recordActivity } from "@/lib/panel-activity";
 import { NextResponse } from "next/server";
 import { requireAdminApi } from "@/lib/auth";
 import { assignShareSale } from "@/lib/data-service";
@@ -16,6 +17,7 @@ export async function POST(
     const { id } = await context.params;
     const body = (await request.json()) as { animal_id?: string | null };
     const updated = await assignShareSale(id, body.animal_id ?? null);
+    await recordActivity(auth.session.display_name, updated.animal ? "Hisse atandı" : "Atama kaldırıldı", updated.customer.full_name + " · " + (updated.animal?.ear_tag_no ?? updated.sale_code));
     return NextResponse.json({ sale: updated });
   } catch (err) {
     const message =

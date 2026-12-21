@@ -104,7 +104,7 @@ export function CustomerInquiryView({
 
   const settings = data?.settings;
   const businessName =
-    settings?.business_name || "Bereket Besi & Kurbanlık Çiftliği";
+    settings?.business_name || "Yörükhan Besi Çiftliği";
   const logoSrc = settings?.logo_url || "/farm-logo-default.svg";
 
   return (

@@ -412,7 +412,7 @@ export default function BelgePage() {
                 <div>
                   <span className="text-[#4E5D55]">Kaydeden: </span>
                   <strong className="font-semibold text-[#111915]">
-                    {sale.created_by_name || "Mandıra Yetkilisi"}
+                    {sale.created_by_name || "Çiftlik Yetkilisi"}
                   </strong>
                 </div>
               </div>
@@ -687,7 +687,7 @@ export default function BelgePage() {
                       Dijital Onaylı Resmi Kayıt Belgesi
                     </div>
                     <div className="text-[#4E5D55] tabular-nums">
-                      Yetkili: {sale.created_by_name || "Mandıra Yetkilisi"} ·{" "}
+                      Yetkili: {sale.created_by_name || "Çiftlik Yetkilisi"} ·{" "}
                       {formatDateTR(sale.created_at)}
                     </div>
                   </div>

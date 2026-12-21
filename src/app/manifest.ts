@@ -2,8 +2,8 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Mandıra Kurban & Müşteri Takip Sistemi",
-    short_name: "Mandıra Kurban",
+    name: "Yörükhan Besi Çiftliği",
+    short_name: "Yörükhan",
     description:
       "Kurbanlık kayıt, hisse ve müşteri atama, kapora takibi, PDF kesim belgesi ve canlı kesim sırası uygulaması.",
     start_url: "/panel",

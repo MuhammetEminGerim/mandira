@@ -1,3 +1,4 @@
+import { recordActivity } from "@/lib/panel-activity";
 import { NextResponse } from "next/server";
 import { requireAdminApi } from "@/lib/auth";
 import { createAnimal, getAdminSnapshot } from "@/lib/data-service";
@@ -25,6 +26,7 @@ export async function POST(request: Request) {
   try {
     const body = await request.json();
     const created = await createAnimal(body);
+    await recordActivity(auth.session.display_name, "Hayvan eklendi", created.ear_tag_no, created.id);
     return NextResponse.json({ animal: created }, { status: 201 });
   } catch (err) {
     const message =

@@ -34,7 +34,6 @@ import {
   formatCurrency,
   formatPhoneTR,
   formatPriceInput,
-  getDeliveryTypeTone,
   parsePriceInput,
   SPECIES_LABELS,
   getSaleShareLabel,
@@ -51,7 +50,7 @@ import type {
   SaleWithDetails,
 } from "@/types/mandira";
 
-type SalesFilter = "aktif" | "borclu" | "odendi" | "iptal";
+type SalesFilter = "bekleyen" | "aktif" | "borclu" | "odendi" | "iptal";
 
 // Düzenleme penceresi: önce bölüm seçilir, sonra ilgili form açılır.
 // Formdaki boş (undefined) alanlar kaydın mevcut değerini gösterir.
@@ -89,6 +88,63 @@ const DELIVERY_OPTIONS: DeliveryType[] = [
   "canli_teslim",
 ];
 
+function SaleCustomer({ sale }: { sale: SaleWithDetails }) {
+  return (
+    <div className="min-w-0 space-y-1">
+      <div className="break-words text-[15px] font-bold text-[#111915]">{sale.customer.full_name}</div>
+      <a href={"tel:" + sale.customer.phone} className="block whitespace-nowrap text-sm font-semibold tabular-nums text-[#14532D] hover:underline">
+        {formatPhoneTR(sale.customer.phone)}
+      </a>
+      {sale.created_by_name && (
+        <div className="text-xs text-[#66736B]">Kaydeden {sale.created_by_name}</div>
+      )}
+    </div>
+  );
+}
+
+function SaleAnimal({ sale }: { sale: SaleWithDetails }) {
+  const shared = sale.sale_type === "hisse";
+  return (
+    <div className="space-y-1.5">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className={shared
+          ? "inline-flex items-center gap-1 rounded-md bg-violet-100 px-2 py-1 text-xs font-bold text-violet-900"
+          : "rounded-md bg-emerald-100 px-2 py-1 text-xs font-bold text-emerald-900"}>
+          {shared && <PieChart className="size-3.5" />}
+          {shared ? sale.share_count + " Hisse" : "Tam Kurban"}
+        </span>
+        {shared && sale.share_unit_price != null && (
+          <span className="whitespace-nowrap text-xs font-semibold tabular-nums text-violet-900">{formatCurrency(sale.share_unit_price)} / hisse</span>
+        )}
+      </div>
+      {sale.animal && (
+        <>
+          <div className="text-sm font-semibold">{sale.animal.ear_tag_no}</div>
+          <div className="text-xs text-[#4E5D55]">{DELIVERY_TYPE_SHORT[sale.delivery_type]}</div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function SaleSchedule({ sale }: { sale: SaleWithDetails }) {
+  if (sale.sale_status === "iptal") return <span className="text-sm text-red-700">İptal edildi</span>;
+  if (!sale.animal) return (
+    <span className="inline-flex items-center gap-2 rounded-lg bg-amber-100 px-2.5 py-1.5 text-sm font-bold text-amber-950">
+      <span className="size-2 shrink-0 rounded-full bg-amber-600" />Atama bekliyor
+    </span>
+  );
+  if (sale.delivery_type === "canli_teslim") return <span>Kesimsiz</span>;
+  return (
+    <div>
+      <div className="text-sm font-semibold text-[#14532D]">
+        {sale.animal.slaughter_day}. Gün · Sıra #{sale.animal.slaughter_order_no ?? "–"}
+      </div>
+      <div className="mt-0.5 text-xs text-[#4E5D55]">{sale.computed_slaughter_time}</div>
+    </div>
+  );
+}
+
 function SatislarContent() {
   const searchParams = useSearchParams();
   const { snapshot, loading, refresh } = usePanel();
@@ -102,9 +158,10 @@ function SatislarContent() {
   const initialCustomerId = searchParams.get("customerId") || "";
 
   const [filter, setFilter] = useState<SalesFilter>("aktif");
-  const [search, setSearch] = useState("");
+  const [tierFilter, setTierFilter] = useState("");
+  const [search, setSearch] = useState(() => searchParams.get("kupe") ?? "");
 
-  // Yeni Satış / Kurban Atama modal state
+  // Yeni Satış Yap modal state
   const [createOpen, setCreateOpen] = useState(
     () => searchParams.get("yeni") === "1"
   );
@@ -340,6 +397,8 @@ function SatislarContent() {
     const list = snapshot?.sales ?? [];
     const q = search.trim().toLowerCase();
     return list.filter((s) => {
+      if (tierFilter && (s.sale_type !== "hisse" || String(s.share_unit_price) !== tierFilter)) return false;
+      if (filter === "bekleyen" && (s.sale_type !== "hisse" || s.animal_id || s.sale_status === "iptal")) return false;
       if (filter === "aktif" && s.sale_status === "iptal") return false;
       if (
         filter === "borclu" &&
@@ -365,7 +424,13 @@ function SatislarContent() {
       }
       return true;
     });
-  }, [snapshot?.sales, filter, search]);
+  }, [snapshot?.sales, filter, search, tierFilter]);
+
+  const tierTotals = filteredSales.reduce((sum, sale) => ({
+    shares: sum.shares + sale.share_count,
+    paid: sum.paid + sale.paid_amount,
+    remaining: sum.remaining + sale.remaining_amount,
+  }), { shares: 0, paid: 0, remaining: 0 });
 
   const duplicateShareSaleCount = useMemo(() => {
     const counts = new Map<string, number>();
@@ -532,7 +597,7 @@ function SatislarContent() {
 
   async function handleCancelSale(sale: SaleWithDetails) {
     const ok = window.confirm(
-      `${sale.sale_code} (${sale.customer.full_name}) kaydını iptal edip hisseleri tekrar satışa açmak istiyor musunuz?`
+      `${sale.sale_code} (${sale.customer.full_name}) satışını iptal etmek istiyor musunuz?`
     );
     if (!ok) return;
     await fetch(`/api/sales/${sale.id}`, {
@@ -651,11 +716,10 @@ function SatislarContent() {
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
           <h1 className="text-2xl font-extrabold tracking-tight text-[#111915]">
-            Satışlar ve Kurban Atama
+            Satış İşlemleri
           </h1>
           <p className="mt-1 text-sm text-[#4E5D55]">
-            Kurbanları müşterilere atayın, kesim/söküm hizmet şeklini belirleyin
-            ve dijital PDF belge oluşturun
+            Tam kurban ve hisse satışlarını, tahsilatları ve belgeleri yönetin.
           </p>
         </div>
 
@@ -665,7 +729,7 @@ function SatislarContent() {
           className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#14532D] px-4 py-2.5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-[#0F3F22]"
         >
           <Plus className="h-4 w-4" />
-          Yeni Satış / Kurban Ata
+          Yeni Satış Yap
         </button>
       </div>
 
@@ -717,6 +781,7 @@ function SatislarContent() {
           {(
             [
               { id: "aktif", label: "Aktif Satışlar" },
+              { id: "bekleyen", label: "Atama Bekleyenler" },
               { id: "borclu", label: "Kalan Ödemesi Olanlar" },
               { id: "odendi", label: "Tamamı Ödenenler" },
               { id: "iptal", label: "İptal / Arşiv" },
@@ -739,6 +804,14 @@ function SatislarContent() {
           ))}
         </div>
 
+        <select aria-label="Hisse tipine göre filtrele" value={tierFilter}
+          onChange={(event) => setTierFilter(event.target.value)}
+          className="rounded-xl border border-[#C6D2CB] bg-white px-3 py-2 text-sm font-semibold">
+          <option value="">Tüm tipler</option>
+          {shareTiers.map((tier) => (
+            <option key={tier.price} value={tier.price}>{formatCurrency(tier.price)} / hisse</option>
+          ))}
+        </select>
         <div className="relative w-full md:w-72">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#4E5D55]" />
           <input
@@ -751,6 +824,13 @@ function SatislarContent() {
         </div>
       </div>
 
+      {tierFilter && filter !== "iptal" && (
+        <div className="flex flex-wrap gap-x-5 gap-y-1 rounded-xl bg-violet-50 px-4 py-3 text-sm text-violet-950 tabular-nums" aria-live="polite">
+          <strong>Filtredeki {tierTotals.shares} hisse</strong>
+          <span>Tahsil edilen <b>{formatCurrency(tierTotals.paid)}</b></span>
+          <span>Kalan <b>{formatCurrency(tierTotals.remaining)}</b></span>
+        </div>
+      )}
       <div className="overflow-hidden rounded-2xl border border-[#DCE3DF] bg-white">
         {loading ? (
           <div className="p-8 text-sm text-[#4E5D55]">Yükleniyor...</div>
@@ -764,7 +844,7 @@ function SatislarContent() {
             {filteredSales.map((sale) => {
               const waHref = buildCustomerWhatsAppLink({
                 phone: sale.customer.phone,
-                businessName: snapshot?.settings.business_name || "Mandıra",
+                businessName: snapshot?.settings.business_name || "Yörükhan Besi Çiftliği",
                 customerName: sale.customer.full_name,
                 saleCode: sale.sale_code,
                 earTagNo: sale.animal?.ear_tag_no ?? null,
@@ -779,19 +859,16 @@ function SatislarContent() {
                 baseUrl,
               });
               return (
-                <article key={sale.id} className="p-4">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="truncate font-bold text-[#111915]">{sale.customer.full_name}</div>
-                      <div className="mt-0.5 text-xs text-[#4E5D55] tabular-nums">{sale.sale_code} · {formatPhoneTR(sale.customer.phone)}</div>
-                    </div>
-                    <strong className="shrink-0 text-sm tabular-nums text-[#111915]">{formatCurrency(sale.agreed_price)}</strong>
+                <article key={sale.id} className={sale.sale_status !== "iptal" && !sale.animal_id ? "border-l-4 border-amber-500 bg-amber-50/50 p-4" : "p-4"}>
+                  <SaleCustomer sale={sale} />
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+                    <SaleAnimal sale={sale} />
+                    <SaleSchedule sale={sale} />
                   </div>
-                  <div className="mt-3 rounded-xl border border-[#EDF2EF] bg-[#FAFBFA] p-3 text-xs">
-                    <div className="font-semibold text-[#111915]">{sale.animal ? `Küpe ${sale.animal.ear_tag_no} · ${getSaleShareLabel(sale)}` : getSaleShareLabel(sale)}</div>
-                    <div className="mt-1.5 text-[#4E5D55]">
-                      {!sale.animal ? "Atama yapılınca belli olacak" : sale.delivery_type === "canli_teslim" ? "Canlı Teslim (Kesimsiz)" : `${sale.animal.slaughter_day}. Gün · Sıra #${sale.animal.slaughter_order_no ?? "-"} · ${sale.computed_slaughter_time}`}
-                    </div>
+                  <div className="mt-3 grid grid-cols-3 gap-2 border-t border-[#EDF2EF] pt-3 text-xs text-[#4E5D55] tabular-nums">
+                    <div>Toplam<strong className="mt-1 block text-[#111915]">{formatCurrency(sale.agreed_price)}</strong></div>
+                    <div>Ödenen<strong className="mt-1 block text-emerald-800">{formatCurrency(sale.paid_amount)}</strong></div>
+                    <div>Kalan<strong className="mt-1 block text-[#111915]">{formatCurrency(sale.remaining_amount)}</strong></div>
                   </div>
                   <div className="mt-3 grid grid-cols-2 gap-2">
                     {sale.sale_type === "hisse" && sale.sale_status !== "iptal" && !sale.animal_id ? (
@@ -814,10 +891,10 @@ function SatislarContent() {
             })}
           </div>
           <div className="hidden overflow-x-auto overscroll-x-contain md:block">
-            <table className="w-full min-w-[860px] text-left text-sm">
+            <table className="w-full min-w-[940px] text-left text-sm [&_td.text-right]:whitespace-nowrap">
               <thead className="border-b border-[#DCE3DF] bg-[#F6F8F7] text-[#4E5D55]">
                 <tr>
-                  <th className="px-5 py-3 font-semibold">Belge / Müşteri</th>
+                  <th className="px-5 py-3 font-semibold">Müşteri</th>
                   <th className="px-4 py-3 font-semibold">Kurban / Hizmet</th>
                   <th className="px-4 py-3 font-semibold">
                     Kesim Sırası ve Saat
@@ -834,7 +911,7 @@ function SatislarContent() {
                   const waHref = buildCustomerWhatsAppLink({
                     phone: sale.customer.phone,
                     businessName:
-                      snapshot?.settings.business_name || "Mandıra",
+                      snapshot?.settings.business_name || "Yörükhan Besi Çiftliği",
                     customerName: sale.customer.full_name,
                     saleCode: sale.sale_code,
                     earTagNo: sale.animal?.ear_tag_no ?? null,
@@ -850,70 +927,10 @@ function SatislarContent() {
                   });
 
                   return (
-                    <tr key={sale.id} className="hover:bg-[#F6F8F7]/60">
-                      <td className="px-5 py-3.5">
-                        <div className="font-bold text-[#111915]">
-                          {sale.customer.full_name}
-                        </div>
-                        <div className="text-xs text-[#4E5D55] tabular-nums">
-                          {sale.sale_code} · {formatPhoneTR(sale.customer.phone)}
-                        </div>
-                        {sale.created_by_name ? (
-                          <div className="text-xs text-[#4E5D55]">
-                            Kaydeden: {sale.created_by_name}
-                          </div>
-                        ) : null}
-                      </td>
-                      <td className="px-4 py-3.5 tabular-nums">
-                        <div className="font-semibold text-[#111915]">
-                          {sale.animal
-                            ? `Küpe ${sale.animal.ear_tag_no} · ${shareLabel}`
-                            : shareLabel}
-                        </div>
-                        <div className="mt-1">
-                          {sale.animal ? (
-                            <span
-                              className={`inline-block rounded border px-1.5 py-0.5 text-[11px] font-semibold ${getDeliveryTypeTone(sale.delivery_type)}`}
-                            >
-                              {DELIVERY_TYPE_SHORT[sale.delivery_type]}
-                            </span>
-                          ) : sale.sale_type === "hisse" &&
-                            sale.sale_status !== "iptal" ? (
-                            <Link
-                              href={`/panel/hisse-atama?saleId=${encodeURIComponent(sale.id)}`}
-                              className="inline-flex items-center gap-1 rounded border border-amber-300 bg-amber-50 px-1.5 py-1 text-[11px] font-semibold text-amber-900 transition-colors duration-150 hover:bg-amber-100"
-                            >
-                              <PieChart className="h-3 w-3" />
-                              Hayvan ataması bekliyor · Hisse Ata
-                            </Link>
-                          ) : (
-                            <span className="inline-block rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800">
-                              Hayvan ataması bekliyor
-                            </span>
-                          )}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3.5 tabular-nums">
-                        {!sale.animal ? (
-                          <div className="text-xs font-semibold text-amber-800">
-                            Atama yapılınca belli olacak
-                          </div>
-                        ) : sale.delivery_type === "canli_teslim" ? (
-                          <div className="text-xs font-semibold text-amber-800">
-                            Canlı Teslim (Kesimsiz)
-                          </div>
-                        ) : (
-                          <>
-                            <div className="font-semibold text-[#14532D]">
-                              {sale.animal.slaughter_day}. Gün · Sıra #
-                              {sale.animal.slaughter_order_no ?? "-"}
-                            </div>
-                            <div className="text-xs text-[#4E5D55]">
-                              {sale.computed_slaughter_time}
-                            </div>
-                          </>
-                        )}
-                      </td>
+                    <tr key={sale.id} className={sale.sale_status !== "iptal" && !sale.animal_id ? "bg-amber-50/60 shadow-[inset_4px_0_0_#f59e0b]" : "hover:bg-[#F6F8F7]/60"}>
+                      <td className="px-5 py-3.5"><SaleCustomer sale={sale} /></td>
+                      <td className="px-4 py-3.5"><SaleAnimal sale={sale} /></td>
+                      <td className="px-4 py-3.5"><SaleSchedule sale={sale} /></td>
                       <td className="px-4 py-3.5 text-right font-semibold text-[#111915] tabular-nums">
                         {formatCurrency(sale.agreed_price)}
                       </td>
@@ -930,7 +947,7 @@ function SatislarContent() {
                         {formatCurrency(sale.remaining_amount)}
                       </td>
                       <td className="px-5 py-3.5">
-                        <div className="ml-auto grid w-[190px] grid-cols-2 gap-1.5">
+                        <div className="ml-auto grid w-[180px] grid-cols-2 gap-1.5">
                           {sale.sale_type === "hisse" &&
                           sale.sale_status !== "iptal" &&
                           !sale.animal_id ? (
@@ -945,7 +962,7 @@ function SatislarContent() {
 
                           <Link
                             href={`/belge/${sale.id}`}
-                            className="inline-flex items-center justify-center gap-1 rounded-lg bg-[#14532D] px-2.5 py-1.5 text-xs font-semibold text-white transition-colors duration-150 hover:bg-[#0F3F22]"
+                            className="inline-flex items-center justify-center gap-1 whitespace-nowrap rounded-lg bg-[#14532D] px-1.5 py-1.5 text-xs font-semibold text-white transition-colors duration-150 hover:bg-[#0F3F22]"
                           >
                             <FileText className="h-3.5 w-3.5" />
                             PDF Belge
@@ -958,7 +975,7 @@ function SatislarContent() {
                             className="inline-flex items-center justify-center gap-1 rounded-lg border border-[#BBF7D0] bg-[#ECFDF3] px-2.5 py-1.5 text-xs font-semibold text-[#14532D] hover:bg-[#DCFCE7]"
                           >
                             <MessageCircle className="h-3.5 w-3.5" />
-                            WP
+                            WhatsApp
                           </a>
 
                           <button
@@ -981,7 +998,7 @@ function SatislarContent() {
         )}
       </div>
 
-      {/* Yeni Satış / Kurban Atama Modalı */}
+      {/* Yeni Satış Yap Modalı */}
       {createOpen ? (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
@@ -995,7 +1012,7 @@ function SatislarContent() {
                   ? createdAppended
                     ? "Hisse Mevcut Kayda Eklendi"
                     : "Satış Kaydı ve Belge Oluşturuldu"
-                  : "Yeni Satış ve Kurban Atama"}
+                  : "Yeni Satış Yap"}
               </h2>
               <button
                 type="button"
@@ -1052,7 +1069,7 @@ function SatislarContent() {
                     href={buildCustomerWhatsAppLink({
                       phone: createdSale.customer.phone,
                       businessName:
-                        snapshot?.settings.business_name || "Mandıra",
+                        snapshot?.settings.business_name || "Yörükhan Besi Çiftliği",
                       customerName: createdSale.customer.full_name,
                       saleCode: createdSale.sale_code,
                       earTagNo: createdSale.animal?.ear_tag_no ?? null,
@@ -1770,7 +1787,7 @@ function SatislarContent() {
                       </span>
                       <span className="mt-0.5 block text-xs leading-snug text-[#4E5D55]">
                         Kesim günü, sıra no, saat, teslim şekli, hisse ve tutar.
-                        Özet, kesim sırası ve belgelere otomatik yansır.
+                        Anasayfa, kesim sırası ve belgelere otomatik yansır.
                       </span>
                     </span>
                     <ChevronRight className="h-4 w-4 shrink-0 text-[#4E5D55] transition-transform duration-150 group-hover:translate-x-0.5" />
@@ -2043,10 +2060,10 @@ function SatislarContent() {
                 {/* Hisse ve tutar */}
                 <section className="space-y-3 border-t border-[#EDF2EF] pt-4">
                   <h3 className="text-xs font-bold uppercase tracking-wide text-[#4E5D55]">
-                    Hisse ve Tutar
+                    {editSale.sale_type === "hisse" ? "Hisse ve Tutar" : "Satış Tutarı"}
                   </h3>
                   <div className="grid gap-4 sm:grid-cols-2">
-                    <div>
+                    {editSale.sale_type === "hisse" && <div>
                       <label className="block text-sm font-medium text-[#111915]">
                         Hisse Adedi
                       </label>
@@ -2070,7 +2087,7 @@ function SatislarContent() {
                           ? "Tam kurban"
                           : `En fazla ${editMaxShares} hisse`}
                       </p>
-                    </div>
+                    </div>}
                     <div>
                       <label className="block text-sm font-medium text-[#111915]">
                         Anlaşılan Tutar (₺)

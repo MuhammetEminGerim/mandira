@@ -1,12 +1,15 @@
 "use client";
 
+import { useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   Beef,
   ClipboardList,
   ExternalLink,
-  LayoutDashboard,
+  Home,
+  Menu,
+  X,
   ListOrdered,
   LogOut,
   MessageSquare,
@@ -14,16 +17,18 @@ import {
   Settings,
   UserCheck,
   Users,
+  Wallet,
 } from "lucide-react";
 import { PanelProvider, usePanel } from "@/components/panel-context";
 import { PwaInstallButton } from "@/components/pwa-install-modal";
 import { PANEL_ACTORS } from "@/lib/panel-actors";
 
 const NAV_ITEMS = [
-  { href: "/panel", label: "Özet", icon: LayoutDashboard, exact: true },
-  { href: "/panel/kurbanliklar", label: "Kurbanlıklar", icon: Beef },
+  { href: "/panel", label: "Anasayfa", icon: Home, exact: true },
+  { href: "/panel/kurbanliklar", label: "Hayvanlar", icon: Beef },
   { href: "/panel/musteriler", label: "Müşteriler", icon: Users },
-  { href: "/panel/satislar", label: "Satış ve Atama", icon: ClipboardList },
+  { href: "/panel/satislar", label: "Satış İşlemleri", icon: ClipboardList },
+  { href: "/panel/odemeler", label: "Ödemeler", icon: Wallet },
   { href: "/panel/hisse-atama", label: "Hisse Atama", icon: PieChart },
   { href: "/panel/kesim-sirasi", label: "Kesim Sırası", icon: ListOrdered },
   { href: "/panel/whatsapp-bot", label: "WhatsApp Bot", icon: MessageSquare },
@@ -32,8 +37,8 @@ const NAV_ITEMS = [
 
 // Alt menü 5 kısayolla sınırlı; Hisse Atama da mobilde doğrudan erişilebilir
 const MOBILE_NAV_ITEMS = [
-  { href: "/panel", label: "Özet", icon: LayoutDashboard, exact: true },
-  { href: "/panel/kurbanliklar", label: "Kurbanlık", icon: Beef },
+  { href: "/panel", label: "Anasayfa", icon: Home, exact: true },
+  { href: "/panel/kurbanliklar", label: "Hayvanlar", icon: Beef },
   { href: "/panel/satislar", label: "Satış", icon: ClipboardList },
   { href: "/panel/hisse-atama", label: "Hisse Ata", icon: PieChart },
   { href: "/panel/musteriler", label: "Müşteri", icon: Users },
@@ -52,32 +57,109 @@ function PanelShell({ children }: { children: React.ReactNode }) {
     0
   );
 
+  const drawer = useRef<HTMLDialogElement>(null);
+  const current = NAV_ITEMS.find((item) => item.href === pathname);
+  const businessName = snapshot?.settings.business_name || "Yörükhan Besi Çiftliği";
+  const groups = [
+    { title: "Kurbanlık", items: NAV_ITEMS.slice(1, 7) },
+    { title: "Sistem", items: NAV_ITEMS.slice(7) },
+  ];
+  const navLink = (item: (typeof NAV_ITEMS)[number]) => {
+    const Icon = item.icon;
+    const active = item.href === current?.href;
+    const count =
+      item.href === "/panel/kurbanliklar" ? snapshot?.animals.length :
+      item.href === "/panel/musteriler" ? snapshot?.customers.length :
+      item.href === "/panel/hisse-atama" && pendingShareCount ? pendingShareCount : null;
+    return (
+      <Link
+        key={item.href}
+        href={item.href}
+        onClick={() => drawer.current?.close()}
+        aria-current={active ? "page" : undefined}
+        className={`flex min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors ${
+          active ? "bg-emerald-700 font-semibold text-white" : "text-[#bdd0c6] hover:bg-white/10 hover:text-white"
+        }`}
+      >
+        <Icon className="size-[18px] shrink-0" />
+        {item.label}
+        {count != null && (
+          <span className="ml-auto rounded-full bg-white/15 px-2 py-0.5 text-xs font-bold tabular-nums">
+            {count}
+          </span>
+        )}
+      </Link>
+    );
+  };
+
+  const sidebar = (
+    <div className="flex min-h-full flex-col bg-[#0d1d16] px-3 pb-5 text-white">
+      <div className="flex items-center gap-2.5 border-b border-white/10 px-2 py-5">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={snapshot?.settings.logo_url || "/farm-logo-default.svg"} alt=""
+          className="size-10 shrink-0 rounded-xl bg-white object-contain" />
+        <div className="min-w-0">
+          <div className="break-words text-sm font-bold leading-tight">{businessName}</div>
+          <div className="mt-1 text-xs text-[#a3bdb0]">Kurban Takip Paneli</div>
+        </div>
+        <button type="button" aria-label="Menüyü kapat" className="ml-auto p-2 lg:hidden"
+          onClick={() => drawer.current?.close()}>
+          <X className="size-5" />
+        </button>
+      </div>
+      <nav aria-label="Panel menüsü" className="mt-5">
+        {navLink(NAV_ITEMS[0])}
+        {groups.map(({ title, items }) => (
+          <div key={title} className="mt-6 space-y-1">
+            <h2 className="mb-2 px-3 text-[11px] font-bold uppercase tracking-wider text-[#94b2a3]">{title}</h2>
+            {items.map(navLink)}
+          </div>
+        ))}
+      </nav>
+      <div className="mt-auto pt-6">
+        <Link href="/sorgula" onClick={() => drawer.current?.close()}
+          className="flex items-center gap-3 border-t border-white/10 px-3 pt-4 text-sm text-[#bdd0c6] hover:text-white">
+          <ExternalLink className="size-4" /> Müşteri Ekranı
+        </Link>
+      </div>
+    </div>
+  );
+
   return (
-    <div className="min-h-screen bg-[#F6F8F7] pb-24 text-[#111915] md:pb-8">
+    <div className="min-h-screen bg-[#F6F8F7] pb-24 text-[#111915] lg:pl-60 lg:pb-8">
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 overflow-y-auto lg:block">
+        {sidebar}
+      </aside>
+      <dialog
+        ref={drawer}
+        aria-label="Panel menüsü"
+        className="fixed inset-y-0 left-0 m-0 h-dvh max-h-none w-72 max-w-[90vw] overflow-y-auto bg-[#0d1d16] p-0 backdrop:bg-black/50"
+        onClick={(event) => {
+          if (event.target === event.currentTarget) drawer.current?.close();
+        }}
+      >
+        {sidebar}
+      </dialog>
       <header className="sticky top-0 z-30 border-b border-[#DCE3DF] bg-white/95 backdrop-blur-sm">
         <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-2 px-3 sm:h-16 sm:px-6">
-          <Link href="/panel" className="flex shrink-0 items-center gap-2.5">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={snapshot?.settings.logo_url || "/farm-logo-default.svg"}
-              alt="Mandıra Logo"
-              className="h-8 w-8 shrink-0 rounded-lg border border-[#DCE3DF] bg-white object-contain sm:h-9 sm:w-9"
-            />
-            <span className="whitespace-nowrap text-sm font-extrabold tracking-tight text-[#111915] sm:text-lg">
-              Mandıra Panel
-            </span>
-          </Link>
+          <div className="flex min-w-0 items-center gap-2">
+            <button type="button" aria-label="Menüyü aç" aria-haspopup="dialog"
+              className="-ml-2 p-2 text-[#14532D] lg:hidden" onClick={() => drawer.current?.showModal()}>
+              <Menu className="size-6" />
+            </button>
+            <span className="truncate text-sm font-bold sm:text-base">{current?.label}</span>
+          </div>
 
           <div className="flex shrink-0 items-center gap-1.5">
-            <label className="hidden h-9 shrink-0 items-center gap-1.5 rounded-lg border border-[#DCE3DF] bg-[#F6F8F7] px-2.5 text-sm sm:inline-flex">
-              <UserCheck className="h-4 w-4 shrink-0 text-[#14532D]" />
+            <label className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-[#DCE3DF] bg-[#F6F8F7] px-2.5 text-sm">
+              <UserCheck className="hidden h-4 w-4 shrink-0 text-[#14532D] sm:block" />
               <span className="sr-only">İşlem yapan kişi</span>
               <select
                 value={user?.id ?? ""}
                 onChange={(e) => switchActor(e.target.value)}
                 disabled={!user}
                 title="İşlem yapan kişiyi değiştir"
-                className="max-w-[116px] bg-transparent text-sm font-semibold text-[#111915] focus:outline-none disabled:opacity-60"
+                className="max-w-[66px] sm:max-w-[116px] bg-transparent text-sm font-semibold text-[#111915] focus:outline-none disabled:opacity-60"
               >
                 {!user ? (
                   <option value="" disabled>
@@ -94,15 +176,6 @@ function PanelShell({ children }: { children: React.ReactNode }) {
 
             <PwaInstallButton />
 
-            <Link
-              href="/sorgula"
-              className="hidden h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#DCE3DF] bg-white px-2.5 text-sm font-medium text-[#111915] transition-colors duration-150 hover:bg-[#EDF2EF] sm:inline-flex 2xl:px-3"
-              title="Müşteri Sorgulama Ekranı"
-            >
-              <ExternalLink className="h-4 w-4 shrink-0 text-[#14532D]" />
-              <span className="hidden 2xl:inline">Müşteri Ekranı</span>
-            </Link>
-
             <button
               type="button"
               onClick={logout}
@@ -114,58 +187,14 @@ function PanelShell({ children }: { children: React.ReactNode }) {
             </button>
           </div>
         </div>
-
-        <nav
-          className="mx-auto hidden max-w-7xl items-center gap-1 overflow-x-auto overscroll-x-contain border-t border-[#EDF2EF] px-4 py-2 [scrollbar-width:none] sm:px-6 md:flex [&::-webkit-scrollbar]:hidden"
-          aria-label="Panel menüsü"
-        >
-          {NAV_ITEMS.map((item) => {
-            const active = item.exact
-              ? pathname === item.href
-              : pathname.startsWith(item.href);
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={`shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium transition-colors duration-150 ${
-                  active
-                    ? "bg-[#14532D] font-semibold text-white"
-                    : "text-[#4E5D55] hover:bg-[#EDF2EF]"
-                }`}
-              >
-                {item.label}
-                {item.href === "/panel/hisse-atama" &&
-                pendingShareCount > 0 ? (
-                  <span
-                    className={`ml-1 rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
-                      active
-                        ? "bg-white/20 text-white"
-                        : "bg-amber-100 text-amber-900"
-                    }`}
-                  >
-                    {pendingShareCount}
-                  </span>
-                ) : null}
-              </Link>
-            );
-          })}
-        </nav>
       </header>
 
       <main className="mx-auto max-w-7xl px-3 py-4 sm:px-6 sm:py-6">
-        {snapshot ? (
-          <div className="mb-4 hidden flex-wrap items-center justify-between gap-2 rounded-xl border border-[#DCE3DF] bg-white px-4 py-2.5 text-sm text-[#4E5D55] sm:flex">
-            <span className="tabular-nums font-medium text-[#111915]">
-              Kayıt yapan: {user?.display_name ?? "-"}
-            </span>
-          </div>
-        ) : null}
-
         {children}
       </main>
 
       <nav
-        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-[#DCE3DF] bg-white pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_18px_rgba(17,25,21,0.06)] md:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-[#DCE3DF] bg-white pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_18px_rgba(17,25,21,0.06)] lg:hidden"
         aria-label="Mobil alt menü"
       >
         {MOBILE_NAV_ITEMS.map((item) => {
@@ -177,6 +206,7 @@ function PanelShell({ children }: { children: React.ReactNode }) {
             <Link
               key={item.href}
               href={item.href}
+              aria-current={active ? "page" : undefined}
               className={`flex min-h-[58px] flex-col items-center justify-center gap-1 px-1 py-2 text-[11px] font-semibold transition-colors duration-150 sm:text-xs ${
                 active ? "text-[#14532D]" : "text-[#4E5D55]"
               }`}

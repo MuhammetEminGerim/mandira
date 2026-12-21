@@ -1,3 +1,5 @@
+import { getAdminSnapshot } from "@/lib/data-service";
+import { recordActivity } from "@/lib/panel-activity";
 import { NextResponse } from "next/server";
 import { requireAdminApi } from "@/lib/auth";
 import { deleteAnimal, updateAnimal } from "@/lib/data-service";
@@ -15,6 +17,7 @@ export async function PATCH(
     const { id } = await context.params;
     const body = await request.json();
     const updated = await updateAnimal(id, body);
+    await recordActivity(auth.session.display_name, "Hayvan düzenlendi", updated.ear_tag_no);
     return NextResponse.json({ animal: updated });
   } catch (err) {
     const message =
@@ -32,7 +35,9 @@ export async function DELETE(
 
   try {
     const { id } = await context.params;
+    const row = (await getAdminSnapshot()).animals.find(item => item.id === id);
     await deleteAnimal(id);
+    await recordActivity(auth.session.display_name, "Hayvan silindi", row?.ear_tag_no ?? id);
     return NextResponse.json({ ok: true });
   } catch (err) {
     const message =

@@ -132,7 +132,7 @@ export function PwaInstallButton() {
                 <ol className="mt-1.5 list-decimal space-y-1 pl-5 text-[#4E5D55]">
                   <li>Chrome sağ üstteki üç nokta menüsünü açın.</li>
                   <li>&quot;Ana ekrana ekle&quot; veya &quot;Uygulamayı yükle&quot;ye dokunun.</li>
-                  <li>Ana ekranda Mandıra simgesiyle tek dokunuşta açın.</li>
+                  <li>Ana ekranda Yörükhan simgesiyle tek dokunuşta açın.</li>
                 </ol>
               </div>
             </div>

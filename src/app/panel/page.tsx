@@ -1,10 +1,11 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import {
-  ArrowRight,
+  ArrowRight, Wallet, History, RefreshCw, Plus, UserPlus,
   FileText,
+  ImageOff,
   ListOrdered,
   MessageCircle,
   PieChart,
@@ -12,14 +13,14 @@ import {
 import { usePanel } from "@/components/panel-context";
 import {
   buildCustomerWhatsAppLink,
-  formatCurrency,
-  getDeliveryTypeTone,
+  formatCurrency, formatDateTimeTR,
   getSaleShareLabel,
 } from "@/lib/format";
 import { DELIVERY_TYPE_SHORT } from "@/lib/slaughter-schedule";
 
 export default function PanelDashboardPage() {
-  const { snapshot, loading, error } = usePanel();
+  const [query, setQuery] = useState("");
+  const { snapshot, loading, error, refresh } = usePanel();
   const baseUrl = useSyncExternalStore(
     () => () => {},
     () => window.location.origin,
@@ -29,7 +30,7 @@ export default function PanelDashboardPage() {
   if (loading) {
     return (
       <div className="rounded-2xl border border-[#DCE3DF] bg-white p-8 text-sm text-[#4E5D55]">
-        Mandıra verileri yükleniyor...
+        Çiftlik verileri yükleniyor...
       </div>
     );
   }
@@ -42,15 +43,13 @@ export default function PanelDashboardPage() {
     );
   }
 
+  const events = (snapshot.activity ?? []).filter(e =>
+    [e.title, e.detail, e.actor].join(" ").toLocaleLowerCase("tr").includes(query.trim().toLocaleLowerCase("tr")));
   const { summary, sales, animals, settings } = snapshot;
-  const recentSales = sales.filter((s) => s.sale_status !== "iptal").slice(0, 6);
+  const recentSales = sales.filter((s) => s.sale_status !== "iptal").slice(0, 20);
   const openAnimals = animals.filter((a) => a.available_shares > 0);
-  const pendingShareSales = sales.filter(
-    (s) =>
-      s.sale_type === "hisse" &&
-      s.sale_status !== "iptal" &&
-      !s.animal_id
-  );
+  const sharedSales = sales.filter((s) => s.sale_type === "hisse" && s.sale_status !== "iptal");
+  const pendingShareSales = sharedSales.filter((s) => !s.animal_id);
   const pendingShareCount = pendingShareSales.reduce(
     (total, sale) => total + sale.share_count,
     0
@@ -58,14 +57,9 @@ export default function PanelDashboardPage() {
   const pendingCustomerCount = new Set(
     pendingShareSales.map((sale) => sale.customer_id)
   ).size;
-  const pendingTierBreakdown = [
-    ...pendingShareSales.reduce((map, sale) => {
-      const price = sale.share_unit_price;
-      if (price == null) return map;
-      map.set(price, (map.get(price) ?? 0) + sale.share_count);
-      return map;
-    }, new Map<number, number>()),
-  ].sort((a, b) => b[0] - a[0]);
+  const sharedAnimals = animals.filter((a) => a.sale_mode === "hisseli");
+  const shareCustomers = new Set(sharedSales.map((s) => s.customer_id)).size;
+  const soldShares = sharedSales.reduce((n, sale) => n + sale.share_count, 0);
 
   return (
     <div className="space-y-6">
@@ -74,8 +68,7 @@ export default function PanelDashboardPage() {
           {settings.business_name}
         </h1>
         <p className="mt-1 text-sm text-[#4E5D55]">
-          Kurbanlık doluluk durumu, kapora tahsilatı ve sıraya göre tahmini kesim
-          planı
+          Hayvan kayıtları, satışlar ve tahsilatlar
         </p>
       </div>
 
@@ -93,18 +86,6 @@ export default function PanelDashboardPage() {
                 {pendingCustomerCount} müşteri bekliyor. Müşterileri uygun
                 kurbanlıklara atayın.
               </p>
-              {pendingTierBreakdown.length > 0 ? (
-                <div className="mt-1.5 flex flex-wrap gap-1.5">
-                  {pendingTierBreakdown.map(([price, shares]) => (
-                    <span
-                      key={price}
-                      className="rounded-full border border-amber-300 bg-white/80 px-2 py-0.5 text-xs font-semibold text-amber-950 tabular-nums"
-                    >
-                      {formatCurrency(price)} · {shares} hisse
-                    </span>
-                  ))}
-                </div>
-              ) : null}
             </div>
           </div>
           <Link
@@ -117,10 +98,22 @@ export default function PanelDashboardPage() {
         </section>
       ) : null}
 
+      <nav aria-label="Hızlı işlemler" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {[
+          { label: "Hayvan ekle", href: "/panel/kurbanliklar?yeni=1", Icon: Plus },
+          { label: "Yeni satış yap", href: "/panel/satislar?yeni=1", Icon: UserPlus },
+          { label: "Ödeme al", href: "/panel/odemeler", Icon: Wallet },
+          { label: "Hisse ata", href: "/panel/hisse-atama", Icon: PieChart },
+        ].map(({ label, href, Icon }) => (
+          <Link key={href} href={href} className="flex items-center gap-2 rounded-xl border border-[#DCE3DF] bg-white p-3 text-sm font-bold text-[#14532D] first:bg-[#14532D] first:text-white hover:shadow-sm">
+            <Icon className="size-5" />{label}
+          </Link>
+        ))}
+      </nav>
       <section className="grid grid-cols-2 gap-2.5 sm:gap-4 lg:grid-cols-3">
         <div className="min-w-0 rounded-xl border border-[#DCE3DF] bg-white p-3 sm:rounded-2xl sm:p-5">
           <div className="text-sm text-[#4E5D55]">
-            Toplam İşlenen (Kayıtlı) Mal
+            Kayıtlı hayvan
           </div>
           <div className="mt-1.5 text-lg font-extrabold leading-tight text-[#111915] tabular-nums sm:mt-2 sm:text-2xl">
             {summary.total_animals} hayvan
@@ -131,23 +124,22 @@ export default function PanelDashboardPage() {
         </div>
 
         <div className="min-w-0 rounded-xl border border-[#DCE3DF] bg-white p-3 sm:rounded-2xl sm:p-5">
-          <div className="text-sm text-[#4E5D55]">Satılan Mal Sayısı</div>
+          <div className="text-sm text-[#4E5D55]">Tamamı satılan</div>
           <div className="mt-1.5 text-lg font-extrabold leading-tight text-[#111915] tabular-nums sm:mt-2 sm:text-2xl">
             {summary.sold_animals_count} hayvan
           </div>
           <div className="mt-1 text-sm text-[#4E5D55] tabular-nums">
-            {summary.active_sales_count} aktif müşteri satış kaydı
+            {sharedAnimals.filter((a) => a.sold_shares > 0 && a.available_shares > 0).length} hayvan kısmen satıldı
           </div>
         </div>
 
         <div className="min-w-0 rounded-xl border border-[#DCE3DF] bg-white p-3 sm:rounded-2xl sm:p-5">
-          <div className="text-sm text-[#4E5D55]">Total Hisse Sayısı</div>
+          <div className="text-sm text-[#4E5D55]">Satılan hisse</div>
           <div className="mt-1.5 text-lg font-extrabold leading-tight text-[#111915] tabular-nums sm:mt-2 sm:text-2xl">
-            {summary.total_shares_capacity} hisse
+            {soldShares} hisse
           </div>
           <div className="mt-1 text-sm text-[#4E5D55] tabular-nums">
-            {summary.sold_shares_total} satılan ·{" "}
-            {summary.available_shares_total} boş hisse
+            {shareCustomers} müşteri · {pendingShareCount} hisse atama bekliyor
           </div>
         </div>
 
@@ -157,7 +149,7 @@ export default function PanelDashboardPage() {
             {formatCurrency(summary.total_agreed_revenue)}
           </div>
           <div className="mt-1 text-sm text-[#4E5D55]">
-            Tüm aktif satışların toplamı
+            {summary.active_sales_count} satış kaydı
           </div>
         </div>
 
@@ -167,13 +159,13 @@ export default function PanelDashboardPage() {
             {formatCurrency(summary.total_collected_amount)}
           </div>
           <div className="mt-1 text-sm text-[#4E5D55]">
-            Kapora + ara ödemeler
+            Kapora ve tüm tahsilatlar
           </div>
         </div>
 
         <div className="min-w-0 rounded-xl border border-[#DCE3DF] bg-white p-3 sm:rounded-2xl sm:p-5">
           <div className="text-sm text-[#4E5D55]">
-            Kalan Alınacak (Tahsil Edilecek) Tutar
+            Kalan Alacak
           </div>
           <div className="mt-1.5 text-lg font-extrabold leading-tight text-[#B91C1C] tabular-nums sm:mt-2 sm:text-2xl">
             {formatCurrency(summary.total_remaining_amount)}
@@ -185,8 +177,35 @@ export default function PanelDashboardPage() {
         </div>
       </section>
 
-      <div className="grid min-w-0 gap-4 sm:gap-6 lg:grid-cols-12">
-        <section className="min-w-0 rounded-2xl border border-[#DCE3DF] bg-white lg:col-span-8">
+      <section className="overflow-hidden rounded-2xl border border-[#DCE3DF] bg-white">
+        <header className="flex flex-wrap items-center gap-3 border-b border-[#EDF2EF] px-4 py-3">
+          <h2 className="mr-auto font-bold">Son hareketler <span className="text-xs font-medium text-slate-500">({events.length})</span></h2>
+          <button type="button" onClick={() => void refresh()} aria-label="Hareketleri yenile" className="p-2 text-emerald-800"><RefreshCw className="size-4" /></button>
+          <input type="search" value={query} onChange={e => setQuery(e.target.value)} aria-label="Hareketlerde ara"
+            className="w-full rounded-lg border border-[#DCE3DF] px-3 py-2 text-sm sm:w-72" placeholder="Müşteri, işlem veya kaydeden ara…" />
+        </header>
+        <ul key={query} className="max-h-72 divide-y divide-[#EDF2EF] overflow-y-auto overscroll-contain">
+          {!events.length && <li className="p-5 text-sm">Hareket bulunamadı.</li>}
+          {events.map(e => {
+            const money = /ödeme|tahsilat|kapora/i.test(e.title.toLocaleLowerCase("tr"));
+            const Icon = money ? Wallet : History;
+            const tone = /silindi|iptal/.test(e.title) ? "bg-red-50 text-red-700" : money ? "bg-emerald-50 text-emerald-800" : "bg-blue-50 text-blue-700";
+            return <li key={e.id} className="flex items-center gap-3 px-4 py-3 text-sm">
+              <span className={"shrink-0 rounded-full p-2 " + tone}><Icon className="size-4" /></span>
+              <div className="min-w-0 flex-1 break-words">
+                <strong>{e.title}</strong>
+                <p className="mt-1 text-xs text-slate-600">{e.detail}</p>
+              </div>
+              <div className="max-w-28 text-right text-xs text-slate-600 sm:max-w-none">
+                <p className="font-semibold">{e.actor}</p>
+                <time dateTime={e.created_at}>{formatDateTimeTR(e.created_at)}</time>
+              </div>
+            </li>;
+          })}
+        </ul>
+      </section>
+      <div className="grid min-w-0 gap-4 sm:gap-6 xl:grid-cols-12">
+        <section className="flex h-[clamp(22rem,54dvh,38rem)] min-w-0 flex-col overflow-hidden rounded-2xl border border-[#DCE3DF] bg-white xl:col-span-7">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DCE3DF] px-4 py-3.5 sm:px-5 sm:py-4">
             <h2 className="text-base font-bold text-[#111915]">
               Son satışlar ve müşteri atamaları
@@ -200,150 +219,66 @@ export default function PanelDashboardPage() {
             </Link>
           </div>
 
-          <div className="divide-y divide-[#EDF2EF] lg:hidden">
-            {recentSales.map((sale) => (
-              <article key={sale.id} className="p-4">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="truncate font-semibold text-[#111915]">{sale.customer.full_name}</div>
-                    <div className="mt-0.5 text-xs text-[#4E5D55] tabular-nums">{sale.sale_code} · {getSaleShareLabel(sale)}</div>
+          <div role="region" aria-label="Son satışlar" tabIndex={0} className="min-h-0 flex-1 divide-y divide-[#EDF2EF] overflow-y-auto overscroll-y-contain [scrollbar-gutter:stable]">
+            {!recentSales.length && <p className="p-5 text-sm text-[#4E5D55]">Henüz satış yok.</p>}
+            {recentSales.map((sale) => {
+              const shared = sale.sale_type === "hisse";
+              const animal = sale.animal;
+              const waHref = buildCustomerWhatsAppLink({
+                phone: sale.customer.phone,
+                businessName: settings.business_name,
+                customerName: sale.customer.full_name,
+                saleCode: sale.sale_code,
+                earTagNo: animal?.ear_tag_no ?? null,
+                shareLabel: getSaleShareLabel(sale),
+                deliveryType: sale.delivery_type,
+                slaughterDay: animal?.slaughter_day ?? null,
+                slaughterOrderNo: animal?.slaughter_order_no ?? null,
+                computedSlaughterTime: sale.computed_slaughter_time,
+                agreedPrice: sale.agreed_price,
+                paidAmount: sale.paid_amount,
+                remainingAmount: sale.remaining_amount,
+                baseUrl,
+              });
+              return (
+                <article key={sale.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-5">
+                  <div className="min-w-0 space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className={shared
+                        ? "rounded-lg bg-violet-100 px-2.5 py-1 text-xs font-bold text-violet-900"
+                        : "rounded-lg bg-emerald-100 px-2.5 py-1 text-xs font-bold text-emerald-900"}>
+                        {shared ? "Hisseli · " + sale.share_count + " hisse" : "Tam Kurban"}
+                      </span>
+                      <strong className="break-words text-sm">{sale.customer.full_name}</strong>
+                    </div>
+                    <p className="text-sm">{animal ? "Küpe " + animal.ear_tag_no : "Hayvan ataması bekliyor"}</p>
+                    <p className="text-xs text-[#4E5D55]">
+                      {DELIVERY_TYPE_SHORT[sale.delivery_type]}
+                      {animal && sale.delivery_type !== "canli_teslim" && (
+                        <> · {animal.slaughter_day}. gün · Sıra {animal.slaughter_order_no ?? "belirlenmedi"} · {sale.computed_slaughter_time}</>
+                      )}
+                    </p>
                   </div>
-                  <strong className="shrink-0 text-sm tabular-nums text-[#111915]">{formatCurrency(sale.agreed_price)}</strong>
-                </div>
-                <div className="mt-3 flex items-center justify-between rounded-lg bg-[#F6F8F7] px-3 py-2 text-xs tabular-nums">
-                  <span className="text-[#15803D]">Ödenen {formatCurrency(sale.paid_amount)}</span>
-                  <span className={sale.remaining_amount > 0 ? "font-bold text-[#B91C1C]" : "font-bold text-[#15803D]"}>Kalan {formatCurrency(sale.remaining_amount)}</span>
-                </div>
-                <div className="mt-3 grid grid-cols-2 gap-2">
-                  {sale.sale_type === "hisse" && sale.sale_status !== "iptal" && !sale.animal_id ? (
-                    <Link href={`/panel/hisse-atama?saleId=${encodeURIComponent(sale.id)}`} className="col-span-2 inline-flex items-center justify-center gap-1 rounded-lg bg-amber-600 px-3 py-2 text-xs font-semibold text-white">
-                      <PieChart className="h-3.5 w-3.5" />Ata
+                  <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
+                    {shared && !animal && (
+                      <Link className="rounded-lg bg-amber-100 px-3 py-2 text-amber-900" href={"/panel/hisse-atama?saleId=" + sale.id}>Hisse Ata</Link>
+                    )}
+                    <Link href={"/belge/" + sale.id} className="inline-flex items-center gap-1 rounded-lg border border-[#DCE3DF] px-3 py-2">
+                      <FileText className="size-4" />PDF
                     </Link>
-                  ) : null}
-                  <Link href={`/belge/${sale.id}`} className="inline-flex items-center justify-center gap-1 rounded-lg border border-[#DCE3DF] bg-white px-3 py-2 text-xs font-semibold text-[#111915]">
-                    <FileText className="h-3.5 w-3.5 text-[#14532D]" />PDF
-                  </Link>
-                  <a href={buildCustomerWhatsAppLink({ phone: sale.customer.phone, businessName: settings.business_name, customerName: sale.customer.full_name, saleCode: sale.sale_code, earTagNo: sale.animal?.ear_tag_no ?? null, shareLabel: getSaleShareLabel(sale), deliveryType: sale.delivery_type, slaughterDay: sale.animal?.slaughter_day ?? null, slaughterOrderNo: sale.animal?.slaughter_order_no ?? null, computedSlaughterTime: sale.computed_slaughter_time, agreedPrice: sale.agreed_price, paidAmount: sale.paid_amount, remainingAmount: sale.remaining_amount, baseUrl })} target="_blank" rel="noreferrer" className="inline-flex items-center justify-center gap-1 rounded-lg border border-[#BBF7D0] bg-[#ECFDF3] px-3 py-2 text-xs font-semibold text-[#14532D]">
-                    <MessageCircle className="h-3.5 w-3.5" />WhatsApp
-                  </a>
-                </div>
-              </article>
-            ))}
-          </div>
-          <div className="hidden overflow-x-auto overscroll-x-contain lg:block">
-            <table className="w-full min-w-[660px] text-left text-sm">
-              <thead className="border-b border-[#DCE3DF] bg-[#F6F8F7] text-[#4E5D55]">
-                <tr>
-                  <th className="px-5 py-3 font-semibold">Müşteri / Belge</th>
-                  <th className="px-4 py-3 font-semibold">
-                    Kurban / Kesim Planı
-                  </th>
-                  <th className="px-4 py-3 font-semibold text-right">Ödenen</th>
-                  <th className="px-4 py-3 font-semibold text-right">Kalan</th>
-                  <th className="px-4 py-3 font-semibold text-right">İşlem</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#EDF2EF]">
-                {recentSales.map((sale) => {
-                  const shareLabel = getSaleShareLabel(sale);
-                  const waHref = buildCustomerWhatsAppLink({
-                    phone: sale.customer.phone,
-                    businessName: settings.business_name,
-                    customerName: sale.customer.full_name,
-                    saleCode: sale.sale_code,
-                    earTagNo: sale.animal?.ear_tag_no ?? null,
-                    shareLabel,
-                    deliveryType: sale.delivery_type,
-                    slaughterDay: sale.animal?.slaughter_day ?? null,
-                    slaughterOrderNo: sale.animal?.slaughter_order_no ?? null,
-                    computedSlaughterTime: sale.computed_slaughter_time,
-                    agreedPrice: sale.agreed_price,
-                    paidAmount: sale.paid_amount,
-                    remainingAmount: sale.remaining_amount,
-                    baseUrl,
-                  });
-
-                  return (
-                    <tr key={sale.id} className="hover:bg-[#F6F8F7]/60">
-                      <td className="px-5 py-3.5">
-                        <div className="font-semibold text-[#111915]">
-                          {sale.customer.full_name}
-                        </div>
-                        <div className="text-xs text-[#4E5D55] tabular-nums">
-                          {sale.sale_code} · {shareLabel}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3.5">
-                        <div className="flex flex-wrap items-center gap-1.5 font-medium text-[#111915] tabular-nums">
-                          <span>{sale.animal?.ear_tag_no ?? "Atanmadı"}</span>
-                          <span
-                            className={`rounded border px-1.5 py-0.5 text-[11px] font-semibold ${getDeliveryTypeTone(sale.delivery_type)}`}
-                          >
-                            {DELIVERY_TYPE_SHORT[sale.delivery_type]}
-                          </span>
-                        </div>
-                        <div className="mt-0.5 text-xs text-[#4E5D55] tabular-nums">
-                          {!sale.animal
-                            ? sale.computed_slaughter_time
-                            : sale.delivery_type === "canli_teslim"
-                              ? "Kesim sırasına girmez"
-                              : `${sale.animal.slaughter_day}. Gün #${sale.animal.slaughter_order_no ?? "-"} · ${sale.computed_slaughter_time}`}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3.5 text-right font-semibold text-[#15803D] tabular-nums">
-                        {formatCurrency(sale.paid_amount)}
-                      </td>
-                      <td
-                        className={`px-4 py-3.5 text-right font-bold tabular-nums ${
-                          sale.remaining_amount > 0
-                            ? "text-[#B91C1C]"
-                            : "text-[#15803D]"
-                        }`}
-                      >
-                        {formatCurrency(sale.remaining_amount)}
-                      </td>
-                      <td className="px-4 py-3.5 text-right">
-                        <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
-                          {sale.sale_type === "hisse" &&
-                          sale.sale_status !== "iptal" &&
-                          !sale.animal_id ? (
-                            <Link
-                              href={`/panel/hisse-atama?saleId=${encodeURIComponent(sale.id)}`}
-                              className="inline-flex items-center gap-1 rounded-lg bg-amber-600 px-2.5 py-1.5 text-xs font-semibold text-white transition-colors duration-150 hover:bg-amber-700"
-                            >
-                              <PieChart className="h-3.5 w-3.5" />
-                              Ata
-                            </Link>
-                          ) : null}
-                          <Link
-                            href={`/belge/${sale.id}`}
-                            className="inline-flex items-center gap-1 rounded-lg border border-[#DCE3DF] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#111915] transition-colors duration-150 hover:bg-[#EDF2EF]"
-                          >
-                            <FileText className="h-3.5 w-3.5 text-[#14532D]" />
-                            PDF
-                          </Link>
-                          <a
-                            href={waHref}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center gap-1 rounded-lg border border-[#BBF7D0] bg-[#ECFDF3] px-2.5 py-1.5 text-xs font-semibold text-[#14532D] transition-colors duration-150 hover:bg-[#DCFCE7]"
-                            title="WhatsApp mesajı gönder"
-                          >
-                            <MessageCircle className="h-3.5 w-3.5" />
-                            WP
-                          </a>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                    <a href={waHref} target="_blank" rel="noreferrer" aria-label={sale.customer.full_name + " için WhatsApp"}
+                      className="rounded-lg bg-emerald-50 p-2 text-emerald-800">
+                      <MessageCircle className="size-5" />
+                    </a>
+                  </div>
+                </article>
+              );
+            })}
           </div>
         </section>
 
-        <section className="flex min-w-0 flex-col justify-between rounded-2xl border border-[#DCE3DF] bg-white lg:col-span-4">
-          <div>
+        <section className="flex h-[clamp(22rem,54dvh,38rem)] min-w-0 flex-col overflow-hidden rounded-2xl border border-[#DCE3DF] bg-white xl:col-span-5">
+          <div className="flex min-h-0 flex-1 flex-col">
             <div className="flex items-center justify-between border-b border-[#DCE3DF] px-5 py-4">
               <h2 className="text-base font-bold text-[#111915]">
                 Satışa açık kurbanlıklar
@@ -356,7 +291,7 @@ export default function PanelDashboardPage() {
               </Link>
             </div>
 
-            <div className="divide-y divide-[#EDF2EF]">
+            <div role="region" aria-label="Satışa açık kurbanlıklar" tabIndex={0} className="min-h-0 flex-1 divide-y divide-[#EDF2EF] overflow-y-auto overscroll-y-contain [scrollbar-gutter:stable]">
               {openAnimals.length === 0 ? (
                 <div className="p-5 text-sm text-[#4E5D55]">
                   {animals.length === 0
@@ -372,7 +307,17 @@ export default function PanelDashboardPage() {
                       )
                     : 0;
                   return (
-                    <div key={animal.id} className="p-4">
+                    <div key={animal.id} className="flex flex-wrap items-center gap-3 p-4">
+                      {animal.photo_url ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={animal.photo_url} alt={animal.breed + " · " + animal.ear_tag_no}
+                          loading="lazy" className="h-20 w-24 rounded-xl border border-[#DCE3DF] object-cover" />
+                      ) : (
+                        <div className="flex h-20 w-24 flex-col items-center justify-center gap-1 rounded-xl bg-[#EDF2EF] text-xs text-[#4E5D55]">
+                          <ImageOff className="size-5" />Fotoğraf yok
+                        </div>
+                      )}
+                      <div className="min-w-0 flex-1 basis-44">
                       <div className="flex flex-wrap items-center justify-between gap-3">
                         <div className="min-w-0">
                           <div className="font-bold text-[#111915] tabular-nums">
@@ -394,7 +339,7 @@ export default function PanelDashboardPage() {
                           }
                           className="shrink-0 rounded-lg bg-[#EDF2EF] px-3 py-1.5 text-xs font-semibold text-[#14532D] transition-colors duration-150 hover:bg-[#DCE7E0]"
                         >
-                          {isHisseli ? "Hisse Ata" : "Müşteriye Ata"}
+                          {isHisseli ? "Hisse Ata" : "Satış Yap"}
                         </Link>
                       </div>
 
@@ -404,13 +349,7 @@ export default function PanelDashboardPage() {
                             ? `${animal.sold_shares} / ${animal.total_shares} hisse dolu (${animal.available_shares} boş)`
                             : "Satışa uygun (Tekil kurban)"}
                         </span>
-                        <span className="font-semibold text-[#111915] tabular-nums">
-                          {isHisseli
-                            ? `${formatCurrency(
-                                animal.share_tier_price ?? animal.share_price
-                              )} / hisse`
-                            : formatCurrency(animal.total_price)}
-                        </span>
+                      </div>
                       </div>
                       {isHisseli ? (
                         <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-[#EDF2EF]">

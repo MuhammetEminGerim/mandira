@@ -31,7 +31,7 @@ export default function Icon() {
             lineHeight: 1,
           }}
         >
-          MK
+          YB
         </div>
         <div
           style={{
@@ -42,7 +42,7 @@ export default function Icon() {
             letterSpacing: "0.08em",
           }}
         >
-          MANDIRA
+          YÖRÜKHAN
         </div>
       </div>
     ),

@@ -6,15 +6,14 @@ export function createInitialSeedStore(): MandiraStore {
   return {
     settings: {
       id: 1,
-      business_name: "Bereket Besi & Kurbanlık Çiftliği",
+      business_name: "Yörükhan Besi Çiftliği",
       business_phone: "0532 410 55 42",
       business_address: "Merkez Besi Çiftliği, 1. Organize Yolu No: 18",
       logo_url: null,
       current_slaughter_day: 1,
       current_slaughter_order_no: 1,
       ...DEFAULT_SLAUGHTER_ALGORITHM,
-      iban_info:
-        "TR12 0001 0012 3456 7890 1234 56 (Ziraat Bankası - Bereket Besi)",
+      iban_info: "",
       receipt_footer_note:
         "Bu belge kurban satış, hisse ve kesim sırası teyidi için dijital olarak düzenlenmiştir. Tahmini kesim saati kesim sırasına göre hesaplanmıştır; vekâlet işlemi kurban günü çiftliğimizde alınacaktır.",
       share_tiers: [
@@ -166,7 +165,7 @@ export function createInitialSeedStore(): MandiraStore {
       {
         id: "sal-101",
         sale_code: "KRB-2026-101",
-        sale_type: "tam",
+        sale_type: "hisse",
         share_unit_price: null,
         animal_id: "ani-101",
         customer_id: "cus-101",
@@ -187,7 +186,7 @@ export function createInitialSeedStore(): MandiraStore {
       {
         id: "sal-102",
         sale_code: "KRB-2026-102",
-        sale_type: "tam",
+        sale_type: "hisse",
         share_unit_price: null,
         animal_id: "ani-101",
         customer_id: "cus-102",
@@ -229,7 +228,7 @@ export function createInitialSeedStore(): MandiraStore {
       {
         id: "sal-104",
         sale_code: "KRB-2026-104",
-        sale_type: "tam",
+        sale_type: "hisse",
         share_unit_price: null,
         animal_id: "ani-102",
         customer_id: "cus-104",
@@ -306,7 +305,7 @@ export function createInitialSeedStore(): MandiraStore {
         sender_phone: "905324112233",
         incoming_text: "10482910482",
         reply_text:
-          "*Bereket Besi & Kurbanlık Çiftliği*\nSayın Ahmet Yılmaz\nBelge No: KRB-2026-101\nKüpe No: TR-42-2026-0101 (2 / 7 Hisse)\nHizmet Şekli: Kesim ve Söküm Dahil\nKesim Planı: Bayram 1. Gün · Sıra #3\nTahmini Kesim Zamanı: Namazdan Hemen Sonra (06:30 - 07:00)\nÖdeme: Toplam 56.000 ₺ | Ödenen 20.000 ₺ | Kalan 36.000 ₺",
+          "*Yörükhan Besi Çiftliği*\nSayın Ahmet Yılmaz\nBelge No: KRB-2026-101\nKüpe No: TR-42-2026-0101 (2 / 7 Hisse)\nHizmet Şekli: Kesim ve Söküm Dahil\nKesim Planı: Bayram 1. Gün · Sıra #3\nTahmini Kesim Zamanı: Namazdan Hemen Sonra (06:30 - 07:00)\nÖdeme: Toplam 56.000 ₺ | Ödenen 20.000 ₺ | Kalan 36.000 ₺",
         matched_sale_code: "KRB-2026-101",
         source: "simulator",
         created_at: "2026-05-18T08:40:00.000Z",
