@@ -48,7 +48,7 @@ export function selectAnimals(animals: Animal[], f: Filters) {
   return { rows, matches };
 }
 
-const control = "w-full min-w-0 rounded-lg border border-[#DCE3DF] bg-white px-3 py-2.5 text-sm font-medium text-[#111915] focus:outline-emerald-700";
+const control = "w-full min-w-0 rounded-lg border border-line bg-white px-3 py-2.5 text-sm font-medium text-ink focus:outline-emerald-700";
 
 export function AnimalFilters({ animals, matches, filters: f, change, tiers }: {
   animals: Animal[]; matches: Animal[]; filters: Filters; change: (next: Filters) => void; tiers: number[];
@@ -74,7 +74,7 @@ export function AnimalFilters({ animals, matches, filters: f, change, tiers }: {
       </select>
     </label>;
   }
-  return <section className="space-y-3 rounded-2xl border border-[#DCE3DF] bg-white p-3 sm:p-4">
+  return <section className="space-y-3 ui-card p-3 sm:p-4">
     <div className="flex flex-wrap items-center gap-2">
       <label className="relative min-w-40 flex-auto basis-full sm:basis-auto">
         <Search className="absolute left-3 top-3 size-4 text-slate-500" />
@@ -85,12 +85,12 @@ export function AnimalFilters({ animals, matches, filters: f, change, tiers }: {
         <option value="tag">Küpe no (A–Z)</option><option value="weight">En ağır önce</option><option value="light">En hafif önce</option>
         <option value="new">Yeni kayıtlar önce</option><option value="free">En çok boş hisse</option>
       </select>
-      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex items-center gap-2 rounded-lg border border-[#DCE3DF] px-3 py-2.5 text-sm font-semibold aria-expanded:bg-[#EDF2EF]">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="ui-press flex items-center gap-2 rounded-lg border border-line px-3 py-2.5 text-sm font-semibold aria-expanded:bg-line-soft">
         <SlidersHorizontal className="size-4"/>Filtreler{count > 0 && " (" + count + ")"}
       </button>
-      {(count > 0 || f.search || f.status || f.sort !== "tag") && <button type="button" className="px-2 py-2 text-xs font-bold text-emerald-800" onClick={() => change(initialFilters)}>Temizle</button>}
+      {(count > 0 || f.search || f.status || f.sort !== "tag") && <button type="button" className="ui-press px-2 py-2 text-xs font-bold text-emerald-800" onClick={() => change(initialFilters)}>Temizle</button>}
     </div>
-    {open && <div className="grid grid-cols-2 gap-3 rounded-xl bg-[#F6F8F7] p-3 md:grid-cols-3 xl:grid-cols-5">
+    {open && <div className="grid grid-cols-2 gap-3 rounded-xl bg-page p-3 md:grid-cols-3 xl:grid-cols-5">
       {select("mode","Satış tipi",[["tekil","Tam Kurban"],["hisseli","Hisseli"]])}
       {select("tier","Hisse tipi",[...Array.from(new Set([...tiers,...animals.map(a => a.share_tier_price).filter((n): n is number => !!n)])).map(n => [String(n),formatCurrency(n)]),["none","Belirlenmemiş"]])}
       {select("free","En az boş hisse",Array.from({length:7},(_,i)=>[String(i+1),(i+1)+" hisse"]))}
@@ -107,11 +107,11 @@ export function AnimalFilters({ animals, matches, filters: f, change, tiers }: {
     <div className="flex flex-wrap items-center gap-1">
       {statuses.map(([id,label])=><button key={id} type="button" aria-pressed={f.status===id}
         onClick={()=>change({...f,status:id,mode:id==="free" && f.mode==="tekil"?"":f.mode})}
-        className="rounded-lg px-3 py-2 text-xs font-semibold text-[#4E5D55] hover:bg-[#EDF2EF] aria-pressed:bg-[#14532D] aria-pressed:text-white">
+        className="ui-press rounded-lg px-3 py-2 text-xs font-semibold text-ink-muted hover:bg-line-soft aria-pressed:bg-brand aria-pressed:text-white">
         {label} ({matches.filter(a=>statusMatch(a,id)).length})
       </button>)}
       {(!!incomplete.length || !!f.gap) && <button type="button" aria-pressed={!!f.gap} onClick={()=>{change({...f,gap:f.gap?"":"any"});setOpen(!f.gap)}}
-        className="ml-auto flex items-center gap-1.5 rounded-lg bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900 aria-pressed:ring-1 aria-pressed:ring-amber-500">
+        className="ui-press ml-auto flex items-center gap-1.5 rounded-lg bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900 aria-pressed:ring-1 aria-pressed:ring-amber-500">
         <AlertCircle className="size-4"/>Eksik bilgi ({incomplete.length})
       </button>}
     </div>

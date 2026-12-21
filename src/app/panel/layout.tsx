@@ -20,6 +20,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { PanelProvider, usePanel } from "@/components/panel-context";
+import { FeedbackProvider } from "@/components/feedback";
 import { PwaInstallButton } from "@/components/pwa-install-modal";
 import { PANEL_ACTORS } from "@/lib/panel-actors";
 
@@ -78,8 +79,8 @@ function PanelShell({ children }: { children: React.ReactNode }) {
         href={item.href}
         onClick={() => drawer.current?.close()}
         aria-current={active ? "page" : undefined}
-        className={`flex min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors ${
-          active ? "bg-emerald-700 font-semibold text-white" : "text-[#bdd0c6] hover:bg-white/10 hover:text-white"
+        className={`ui-press flex min-h-11 items-center gap-3 rounded-xl px-3 py-2 text-sm transition-colors duration-150 ${
+          active ? "bg-white/[0.12] font-semibold text-white shadow-[inset_3px_0_0_#4ade80]" : "text-[#bdd0c6] hover:bg-white/[0.07] hover:text-white"
         }`}
       >
         <Icon className="size-[18px] shrink-0" />
@@ -134,7 +135,7 @@ function PanelShell({ children }: { children: React.ReactNode }) {
       <dialog
         ref={drawer}
         aria-label="Panel menüsü"
-        className="fixed inset-y-0 left-0 m-0 h-dvh max-h-none w-72 max-w-[90vw] overflow-y-auto bg-[#0d1d16] p-0 backdrop:bg-black/50"
+        className="fixed inset-y-0 left-0 m-0 h-dvh max-h-none w-72 max-w-[90vw] overflow-y-auto bg-[#0d1d16] p-0 backdrop:bg-black/50 open:[animation:ui-drawer-in_240ms_var(--ease-out-soft)_both]"
         onClick={(event) => {
           if (event.target === event.currentTarget) drawer.current?.close();
         }}
@@ -190,12 +191,12 @@ function PanelShell({ children }: { children: React.ReactNode }) {
         </div>
       </header>
 
-      <main className="mx-auto max-w-7xl px-3 py-4 sm:px-6 sm:py-6">
+      <main key={pathname} className="ui-enter mx-auto max-w-7xl px-3 py-4 sm:px-6 sm:py-6">
         {children}
       </main>
 
       <nav
-        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-6 border-t border-[#DCE3DF] bg-white pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_18px_rgba(17,25,21,0.06)] lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-6 border-t border-line bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_18px_rgba(17,25,21,0.06)] backdrop-blur-md lg:hidden"
         aria-label="Mobil alt menü"
       >
         {MOBILE_NAV_ITEMS.map((item) => {
@@ -208,15 +209,25 @@ function PanelShell({ children }: { children: React.ReactNode }) {
               key={item.href}
               href={item.href}
               aria-current={active ? "page" : undefined}
-              className={`flex min-h-[58px] flex-col items-center justify-center gap-1 min-w-0 px-0.5 py-2 text-[10px] min-[375px]:text-[11px] font-semibold transition-colors duration-150 sm:text-xs ${
-                active ? "text-[#14532D]" : "text-[#4E5D55]"
+              className={`ui-press relative flex min-h-[60px] flex-col items-center justify-center gap-1 min-w-0 px-0.5 py-2 text-[10px] min-[375px]:text-[11px] font-semibold transition-colors duration-150 sm:text-xs ${
+                active ? "text-brand" : "text-ink-muted"
               }`}
             >
-              <span className="relative">
+              <span
+                aria-hidden="true"
+                className={`absolute top-0 h-[3px] w-8 rounded-b-full bg-brand transition-all duration-200 ${
+                  active ? "opacity-100" : "scale-x-0 opacity-0"
+                }`}
+              />
+              <span
+                className={`relative flex h-7 w-12 items-center justify-center rounded-full transition-colors duration-200 ${
+                  active ? "bg-sage" : ""
+                }`}
+              >
                 <Icon className="h-5 w-5" />
                 {item.href === "/panel/hisse-atama" &&
                 pendingShareCount > 0 ? (
-                  <span className="absolute -right-2.5 -top-1.5 flex min-w-[18px] items-center justify-center rounded-full bg-[#B91C1C] px-1 text-[10px] font-bold leading-4 text-white tabular-nums">
+                  <span className="absolute -right-0.5 -top-1.5 flex min-w-[18px] items-center justify-center rounded-full bg-pending px-1 text-[10px] font-bold leading-4 text-white tabular-nums">
                     {pendingShareCount > 99 ? "99+" : pendingShareCount}
                   </span>
                 ) : null}
@@ -244,7 +255,9 @@ export default function PanelLayout({
 
   return (
     <PanelProvider>
-      <PanelShell>{children}</PanelShell>
+      <FeedbackProvider>
+        <PanelShell>{children}</PanelShell>
+      </FeedbackProvider>
     </PanelProvider>
   );
 }

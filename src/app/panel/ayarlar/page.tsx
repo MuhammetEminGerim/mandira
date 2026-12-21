@@ -10,6 +10,7 @@ import {
   Upload,
 } from "lucide-react";
 import { usePanel } from "@/components/panel-context";
+import { ListSkeleton } from "@/components/ui";
 import { compressImageToDataUrl } from "@/lib/image-utils";
 import { buildSchedulePreviewBands } from "@/lib/slaughter-schedule";
 import type { MandiraSettings } from "@/types/mandira";
@@ -107,21 +108,21 @@ function SettingsForm({
     <div className="grid min-w-0 gap-6 lg:grid-cols-12">
       <form
         onSubmit={handleSave}
-        className="min-w-0 space-y-6 rounded-2xl border border-[#DCE3DF] bg-white p-4 sm:p-6 lg:col-span-7"
+        className="min-w-0 space-y-6 ui-card p-4 sm:p-6 lg:col-span-7"
       >
         {savedNotice ? (
-          <div className="flex items-center gap-2 rounded-xl border border-[#BBF7D0] bg-[#ECFDF3] p-3 text-sm font-semibold text-[#14532D]">
+          <div className="flex items-center gap-2 rounded-xl border border-[#BBF7D0] bg-[#ECFDF3] p-3 text-sm font-semibold text-brand">
             <CheckCircle2 className="h-4 w-4" />
             Ayarlar, logo ve kesim saati algoritması kaydedildi.
           </div>
         ) : null}
 
         {/* Çiftlik Logosu Bölümü */}
-        <div className="rounded-xl border border-[#DCE3DF] bg-[#F6F8F7] p-4">
-          <div className="text-sm font-bold text-[#111915]">
+        <div className="rounded-xl border border-line bg-page p-4">
+          <div className="text-sm font-bold text-ink">
             Çiftlik Logosu (PDF belge başlığı ve dijital onay mühründe görünür)
           </div>
-          <p className="mt-1 text-xs text-[#4E5D55]">
+          <p className="mt-1 text-xs text-ink-muted">
             Henüz logonuz yoksa varsayılan çiftlik amblemi kullanılır; logonuz
             hazır olunca buradan tek tıkla yükleyebilirsiniz.
           </p>
@@ -133,7 +134,7 @@ function SettingsForm({
               className="h-16 w-16 rounded-xl border border-[#C6D2CB] bg-white object-contain p-1"
             />
             <div className="flex flex-wrap items-center gap-2">
-              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#14532D] px-3.5 py-2 text-xs font-semibold text-white transition-colors duration-150 hover:bg-[#0F3F22]">
+              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-brand px-3.5 py-2 text-xs font-semibold text-white transition-colors duration-150 hover:bg-brand-hover">
                 <Upload className="h-3.5 w-3.5" />
                 {logoBusy ? "Yükleniyor..." : "Logo Yükle (PNG / JPG)"}
                 <input
@@ -147,7 +148,7 @@ function SettingsForm({
                 <button
                   type="button"
                   onClick={() => setLogoUrl(null)}
-                  className="inline-flex items-center gap-1 rounded-xl border border-[#DCE3DF] bg-white px-3 py-2 text-xs font-semibold text-[#4E5D55] hover:bg-[#EDF2EF]"
+                  className="ui-press inline-flex items-center gap-1 rounded-xl border border-line bg-white px-3 py-2 text-xs font-semibold text-ink-muted hover:bg-line-soft"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
                   Varsayılana Dön
@@ -159,12 +160,12 @@ function SettingsForm({
 
         {/* İşletme Bilgileri */}
         <div className="space-y-4">
-          <h2 className="text-base font-bold text-[#111915]">
+          <h2 className="text-base font-bold text-ink">
             İşletme ve Belge Bilgileri
           </h2>
 
           <div>
-            <label className="block text-sm font-medium text-[#111915]">
+            <label className="block text-sm font-medium text-ink">
               Çiftlik Adı
             </label>
             <input
@@ -172,56 +173,56 @@ function SettingsForm({
               required
               value={businessName}
               onChange={(e) => setBusinessName(e.target.value)}
-              className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm focus:border-[#14532D] focus:outline-none"
+              className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm focus:border-brand focus:outline-none"
             />
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label className="block text-sm font-medium text-[#111915]">
+              <label className="block text-sm font-medium text-ink">
                 İletişim Telefonu
               </label>
               <input
                 type="text"
                 value={businessPhone}
                 onChange={(e) => setBusinessPhone(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm tabular-nums focus:border-[#14532D] focus:outline-none"
+                className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm tabular-nums focus:border-brand focus:outline-none"
               />
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-[#111915]">
+              <label className="block text-sm font-medium text-ink">
                 IBAN / Banka Bilgisi
               </label>
               <input
                 type="text"
                 value={ibanInfo}
                 onChange={(e) => setIbanInfo(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm focus:border-[#14532D] focus:outline-none"
+                className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm focus:border-brand focus:outline-none"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-[#111915]">
+            <label className="block text-sm font-medium text-ink">
               Kesim Yeri Adresi
             </label>
             <input
               type="text"
               value={businessAddress}
               onChange={(e) => setBusinessAddress(e.target.value)}
-              className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm focus:border-[#14532D] focus:outline-none"
+              className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm focus:border-brand focus:outline-none"
             />
           </div>
         </div>
 
         {/* Tahmini Kesim Süresi Algoritması */}
-        <div className="space-y-4 border-t border-[#EDF2EF] pt-5">
+        <div className="space-y-4 border-t border-line-soft pt-5">
           <div>
-            <h2 className="text-base font-bold text-[#111915]">
+            <h2 className="text-base font-bold text-ink">
               Tahmini Kesim Saati Algoritması
             </h2>
-            <p className="mt-0.5 text-xs text-[#4E5D55]">
+            <p className="mt-0.5 text-xs text-ink-muted">
               Sıra numarasına göre PDF belgelere yazılacak tahmini kesim saatini
               belirler (sadece kesim hattı hesaplanır, söküm dahil edilmez).
             </p>
@@ -229,7 +230,7 @@ function SettingsForm({
 
           <div className="grid gap-4 sm:grid-cols-3">
             <div>
-              <label className="block text-xs font-semibold text-[#111915]">
+              <label className="block text-xs font-semibold text-ink">
                 Kesim Başlangıcı
               </label>
               <input
@@ -237,12 +238,12 @@ function SettingsForm({
                 value={startTime}
                 onChange={(e) => setStartTime(e.target.value)}
                 placeholder="06:30"
-                className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm tabular-nums focus:border-[#14532D] focus:outline-none"
+                className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm tabular-nums focus:border-brand focus:outline-none"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-[#111915]">
+              <label className="block text-xs font-semibold text-ink">
                 İlk Grup Bitiş Saati
               </label>
               <input
@@ -250,12 +251,12 @@ function SettingsForm({
                 value={initialEndTime}
                 onChange={(e) => setInitialEndTime(e.target.value)}
                 placeholder="07:00"
-                className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm tabular-nums focus:border-[#14532D] focus:outline-none"
+                className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm tabular-nums focus:border-brand focus:outline-none"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-[#111915]">
+              <label className="block text-xs font-semibold text-ink">
                 İlk Grup Hayvan Sayısı
               </label>
               <input
@@ -263,14 +264,14 @@ function SettingsForm({
                 min={1}
                 value={initialBatchCount}
                 onChange={(e) => setInitialBatchCount(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm tabular-nums focus:border-[#14532D] focus:outline-none"
+                className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm tabular-nums focus:border-brand focus:outline-none"
               />
             </div>
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label className="block text-xs font-semibold text-[#111915]">
+              <label className="block text-xs font-semibold text-ink">
                 Her Dalga / Grup Çıkan Hayvan (6-8 arası)
               </label>
               <input
@@ -279,12 +280,12 @@ function SettingsForm({
                 max={20}
                 value={batchSize}
                 onChange={(e) => setBatchSize(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm tabular-nums focus:border-[#14532D] focus:outline-none"
+                className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm tabular-nums focus:border-brand focus:outline-none"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-[#111915]">
+              <label className="block text-xs font-semibold text-ink">
                 Bir Grubun Ortalama Kesim Süresi (dk)
               </label>
               <input
@@ -293,20 +294,20 @@ function SettingsForm({
                 max={60}
                 value={batchDurationMin}
                 onChange={(e) => setBatchDurationMin(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm tabular-nums focus:border-[#14532D] focus:outline-none"
+                className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm tabular-nums focus:border-brand focus:outline-none"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-[#111915]">
+            <label className="block text-sm font-medium text-ink">
               PDF Belge Alt Notu
             </label>
             <textarea
               rows={3}
               value={footerNote}
               onChange={(e) => setFooterNote(e.target.value)}
-              className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm focus:border-[#14532D] focus:outline-none"
+              className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm focus:border-brand focus:outline-none"
             />
           </div>
         </div>
@@ -314,7 +315,7 @@ function SettingsForm({
         <button
           type="submit"
           disabled={saving || logoBusy}
-          className="inline-flex items-center gap-2 rounded-xl bg-[#14532D] px-5 py-2.5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-[#0F3F22] disabled:opacity-60"
+          className="ui-press inline-flex items-center gap-2 rounded-xl bg-brand px-5 py-2.5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-brand-hover disabled:opacity-60"
         >
           <Save className="h-4 w-4" />
           {saving ? "Kaydediliyor..." : "Ayarları Kaydet"}
@@ -322,30 +323,30 @@ function SettingsForm({
       </form>
 
       <div className="min-w-0 space-y-6 lg:col-span-5">
-        <section className="min-w-0 rounded-2xl border border-[#DCE3DF] bg-white p-4 sm:p-6">
-          <div className="flex items-center gap-2 text-base font-bold text-[#111915]">
-            <Clock className="h-5 w-5 text-[#14532D]" />
+        <section className="min-w-0 ui-card p-4 sm:p-6">
+          <div className="flex items-center gap-2 text-base font-bold text-ink">
+            <Clock className="h-5 w-5 text-brand" />
             Sıra → Tahmini Kesim Saati Önizleme
           </div>
-          <p className="mt-1 text-xs text-[#4E5D55]">
+          <p className="mt-1 text-xs text-ink-muted">
             Belgelere otomatik basılacak saat aralıkları (değerleri
             değiştirdiğinizde anında güncellenir):
           </p>
 
           <table className="mt-4 w-full text-left text-xs tabular-nums">
-            <thead className="border-b border-[#DCE3DF] text-[#4E5D55]">
+            <thead className="border-b border-line text-ink-muted">
               <tr>
                 <th className="py-2 font-semibold">Kesim Sırası</th>
                 <th className="py-2 font-semibold">Tahmini Zaman</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#EDF2EF]">
+            <tbody className="divide-y divide-line-soft">
               {previewBands.map((band) => (
                 <tr key={band.rangeLabel}>
-                  <td className="py-2.5 font-bold text-[#111915]">
+                  <td className="py-2.5 font-bold text-ink">
                     {band.rangeLabel}
                   </td>
-                  <td className="py-2.5 font-semibold text-[#14532D]">
+                  <td className="py-2.5 font-semibold text-brand">
                     {band.timeWindow}
                   </td>
                 </tr>
@@ -354,22 +355,22 @@ function SettingsForm({
           </table>
         </section>
 
-        <section className="min-w-0 space-y-3 rounded-2xl border border-[#DCE3DF] bg-white p-4 sm:p-6">
-          <div className="flex items-center gap-2 text-base font-bold text-[#111915]">
-            <Database className="h-5 w-5 shrink-0 text-[#14532D]" />
+        <section className="min-w-0 space-y-3 ui-card p-4 sm:p-6">
+          <div className="flex items-center gap-2 text-base font-bold text-ink">
+            <Database className="h-5 w-5 shrink-0 text-brand" />
             Supabase Bulut Veritabanı Geçişi
           </div>
-          <ol className="list-decimal space-y-2 break-words pl-5 text-xs text-[#4E5D55]">
+          <ol className="list-decimal space-y-2 break-words pl-5 text-xs text-ink-muted">
             <li>
               Arkadaşınız için ücretsiz bir <strong>Supabase</strong> projesi
               oluşturun.
             </li>
             <li>
-              <code className="break-all font-semibold text-[#111915]">
+              <code className="break-all font-semibold text-ink">
                 supabase/migrations/0001_mandira_schema.sql
               </code>{" "}
               ve{" "}
-              <code className="break-all font-semibold text-[#111915]">
+              <code className="break-all font-semibold text-ink">
                 supabase/migrations/0002_inquiry_by_sale_code.sql
               </code>{" "}
               dosyalarını SQL Editor&apos;de çalıştırın.
@@ -392,19 +393,17 @@ export default function AyarlarPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-extrabold tracking-tight text-[#111915]">
+        <h1 className="text-2xl font-extrabold tracking-tight text-ink">
           Çiftlik Ayarları, Çiftlik Logosu ve Kesim Algoritması
         </h1>
-        <p className="mt-1 text-sm text-[#4E5D55]">
+        <p className="mt-1 text-sm text-ink-muted">
           Dijital PDF belgelerde görünen çiftlik logosunu, işletme bilgilerini
           ve sıraya göre tahmini kesim süresi kurallarını yönetin
         </p>
       </div>
 
       {loading || !snapshot ? (
-        <div className="rounded-2xl border border-[#DCE3DF] bg-white p-6 text-sm text-[#4E5D55]">
-          Ayarlar yükleniyor...
-        </div>
+        <ListSkeleton label="Ayarlar yükleniyor" />
       ) : (
         <SettingsForm
           key={`${snapshot.settings.business_name}-${snapshot.settings.batch_size}-${snapshot.settings.batch_duration_min}-${snapshot.settings.logo_url ? "logo" : "default"}`}

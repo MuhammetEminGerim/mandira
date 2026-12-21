@@ -14,6 +14,8 @@ import {
   X,
 } from "lucide-react";
 import { usePanel } from "@/components/panel-context";
+import { Skeleton } from "@/components/ui";
+import { useFeedback } from "@/components/feedback";
 import {
   getCustomerKind,
   type CustomerKind,
@@ -63,7 +65,7 @@ function emptyCustomerForm(): CustomerFormState {
 function kindBadgeClass(kind: CustomerKind): string {
   switch (kind) {
     case "hisse":
-      return "border-violet-200 bg-violet-50 text-violet-900";
+      return "border-share/25 bg-share-soft text-share-ink";
     case "tam":
       return "border-emerald-200 bg-emerald-50 text-emerald-900";
     case "karma":
@@ -75,6 +77,7 @@ function kindBadgeClass(kind: CustomerKind): string {
 
 export default function MusterilerPage() {
   const { snapshot, loading, refresh } = usePanel();
+  const { confirm, alert, toast } = useFeedback();
   const [search, setSearch] = useState("");
   const [detailId, setDetailId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<CustomerTab>("all");
@@ -210,6 +213,7 @@ export default function MusterilerPage() {
       if (!res.ok) throw new Error(data.error || "Müşteri kaydedilemedi.");
       await refresh();
       setModalOpen(false);
+      toast("Müşteri kaydedildi.");
     } catch (err) {
       setFormError(err instanceof Error ? err.message : "Kayıt hatası.");
     } finally {
@@ -220,23 +224,28 @@ export default function MusterilerPage() {
   async function handleDelete(c: Customer) {
     const linked = (snapshot?.sales ?? []).filter((s) => s.customer_id === c.id && s.sale_status !== "iptal");
     if (linked.length > 0) {
-      window.alert(
-        `${c.full_name} adına kayıtlı ${linked.length} aktif satış var (${linked
+      await alert({
+        title: "Bu müşteri silinemez",
+        text: `${c.full_name} adına kayıtlı ${linked.length} aktif satış var (${linked
           .map((s) => s.sale_code)
-          .join(", ")}).\n\nAktif satış varken müşteri silinemez.`
-      );
+          .join(", ")}).\n\nAktif satış varken müşteri silinemez.`,
+      });
       return;
     }
-    const ok = window.confirm(
-      `${c.full_name} listeden silinsin mi? Satış ve ödeme geçmişine Silinenler sekmesinden ulaşabilirsiniz.`
-    );
+    const ok = await confirm({
+      title: `${c.full_name} listeden silinsin mi?`,
+      text: "Satış ve ödeme geçmişine Silinenler sekmesinden ulaşabilirsiniz.",
+      confirmLabel: "Evet, sil",
+      tone: "danger",
+    });
     if (!ok) return;
     const res = await fetch(`/api/customers/${c.id}`, { method: "DELETE" });
     const data = (await res.json()) as { error?: string };
     if (!res.ok) {
-      window.alert(data.error || "Müşteri silinemedi.");
+      toast(data.error || "Müşteri silinemedi.", "error");
       return;
     }
+    toast(c.full_name + " silindi.");
     if (form.id === c.id) setModalOpen(false);
     if (activeTab === "yok" && counts.yok === 1) setActiveTab("all");
     await refresh();
@@ -246,10 +255,10 @@ export default function MusterilerPage() {
     <div className="space-y-5">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight text-[#111915]">
+          <h1 className="text-2xl font-extrabold tracking-tight text-ink">
             Müşteri Kayıtları
           </h1>
-          <p className="mt-1 text-sm text-[#4E5D55]">
+          <p className="mt-1 text-sm text-ink-muted">
             Hayvan, kesim planı ve ödeme bilgileri için müşteri adına veya Detay düğmesine dokunun.
           </p>
         </div>
@@ -257,24 +266,24 @@ export default function MusterilerPage() {
         <div className="grid grid-cols-2 gap-2 sm:flex">
           <Link
             href="/panel/satislar?yeni=1&tur=hisse"
-            className="inline-flex items-center justify-center gap-2 max-sm:gap-1 max-sm:px-1 max-sm:text-xs rounded-xl border border-[#14532D] bg-white px-4 py-2.5 text-sm font-semibold text-[#14532D] transition-colors duration-150 hover:bg-[#ECFDF3]"
+            className="ui-press inline-flex items-center justify-center gap-2 max-sm:gap-1 max-sm:px-1 max-sm:text-xs rounded-xl border border-brand bg-white px-4 py-2.5 text-sm font-semibold text-brand transition-colors duration-150 hover:bg-[#ECFDF3]"
           >
             <PieChart className="h-4 w-4" />
-            Hisse Satışı <span className="hidden sm:inline">Yap</span>
+            <span className="whitespace-nowrap">Hisse Satışı <span className="hidden sm:inline">Yap</span></span>
           </Link>
           <Link
             href="/panel/satislar?yeni=1&tur=tam"
-            className="inline-flex items-center justify-center gap-2 max-sm:gap-1 max-sm:px-1 max-sm:text-xs rounded-xl bg-[#14532D] px-4 py-2.5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-[#0F3F22]"
+            className="ui-press inline-flex items-center justify-center gap-2 max-sm:gap-1 max-sm:px-1 max-sm:text-xs rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-brand-hover"
           >
             <Plus className="h-4 w-4" />
-            Tam Kurban Satışı <span className="hidden sm:inline">Yap</span>
+            <span className="whitespace-nowrap">Tam Kurban Satışı <span className="hidden sm:inline">Yap</span></span>
           </Link>
         </div>
       </div>
 
-      <div className="space-y-3 rounded-2xl border border-[#DCE3DF] bg-white p-4">
+      <div className="space-y-3 ui-card p-4">
         <div
-          className="grid grid-cols-2 sm:flex sm:flex-wrap gap-1 rounded-xl bg-[#EDF2EF] p-1"
+          className="grid grid-cols-2 sm:flex sm:flex-wrap gap-1 rounded-xl bg-line-soft p-1"
           role="tablist"
           aria-label="Müşteri türleri"
         >
@@ -289,8 +298,8 @@ export default function MusterilerPage() {
                 onClick={() => setActiveTab(tab.id)}
                 className={`rounded-lg px-2.5 py-2 text-xs font-semibold transition-colors duration-150 sm:px-3.5 sm:text-sm ${
                   active
-                    ? "bg-[#14532D] text-white"
-                    : "text-[#4E5D55] hover:bg-white/70 hover:text-[#111915]"
+                    ? "bg-brand text-white"
+                    : "text-ink-muted hover:bg-white/70 hover:text-ink"
                 }`}
               >
                 {tab.label}
@@ -307,13 +316,13 @@ export default function MusterilerPage() {
         </div>
 
         <div className="relative max-w-md">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#4E5D55]" />
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Ad, telefon, küpe veya belge no ara..."
-            className="w-full rounded-xl border border-[#C6D2CB] bg-white py-2 pl-9 pr-3 text-sm text-[#111915] placeholder:text-[#6B7A72] focus:border-[#14532D] focus:outline-none"
+            className="w-full rounded-xl border border-[#C6D2CB] bg-white py-2 pl-9 pr-3 text-sm text-ink placeholder:text-[#6B7A72] focus:border-brand focus:outline-none"
           />
         </div>
 
@@ -341,11 +350,11 @@ export default function MusterilerPage() {
         ) : null}
       </div>
 
-      <div className="overflow-hidden rounded-2xl border border-[#DCE3DF] bg-white">
+      <div className="overflow-hidden ui-card">
         {loading ? (
-          <div className="p-8 text-sm text-[#4E5D55]">Yükleniyor...</div>
+          <div className="space-y-3 p-4" aria-busy="true" aria-label="Yükleniyor">{[0, 1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-14" />)}</div>
         ) : visibleRows.length === 0 ? (
-          <div className="p-8 text-center text-sm text-[#4E5D55]">
+          <div className="p-8 text-center text-sm text-ink-muted">
             {search.trim()
               ? "Aramanıza uyan müşteri bulunamadı."
               : activeTab === "yok"
@@ -353,28 +362,28 @@ export default function MusterilerPage() {
                 : "Bu listede müşteri kaydı bulunamadı."}
           </div>
         ) : (
-          <ul className="divide-y divide-[#EDF2EF]">
+          <ul className="divide-y divide-line-soft">
             <li className="hidden gap-3 border-l-4 border-transparent bg-slate-50 px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-600 lg:grid lg:grid-cols-[1fr_1fr_0.8fr_1.3fr]">
               <span>Müşteri / Telefon</span><span>Hayvan / Satış</span><span>Ödeme</span><span className="text-right">İşlemler</span>
             </li>
             {visibleRows.map(({ customer, sales, pendingShareSales }) => (
               <li key={customer.id} className={`grid gap-3 border-l-4 px-4 py-3 text-sm lg:grid-cols-[1fr_1fr_0.8fr_1.3fr] lg:items-center ${
-                pendingShareSales.length ? "border-amber-500 bg-amber-50/60" : "border-transparent hover:bg-[#F6F8F7]/60"
+                pendingShareSales.length ? "border-amber-500 bg-amber-50/60" : "border-transparent hover:bg-page/60"
               }`}>
                 <div className="min-w-0">
                   <span aria-hidden className="float-left mr-2 mt-1 hidden size-9 place-items-center rounded-full bg-emerald-50 text-xs font-bold text-emerald-800 xl:grid">
                     {customer.full_name.split(/\s+/).slice(0, 2).map(n => n[0]).join("").toLocaleUpperCase("tr")}
                   </span>
                   <button type="button" onClick={() => setDetailId(customer.id)}
-                    className="block break-words text-left text-base font-bold hover:text-[#14532D] hover:underline">
+                    className="ui-press block break-words text-left text-base font-bold hover:text-brand hover:underline">
                     {customer.full_name}
                   </button>
-                  <a href={"tel:" + customer.phone} className="mt-1 inline-flex items-center gap-1.5 whitespace-nowrap font-semibold tabular-nums text-[#14532D] hover:underline">
+                  <a href={"tel:" + customer.phone} className="ui-press mt-1 inline-flex items-center gap-1.5 whitespace-nowrap font-semibold tabular-nums text-brand hover:underline">
                     <Phone className="size-3.5" />{formatPhoneTR(customer.phone)}
                   </a>
                 </div>
                 <div className="space-y-2">
-                  {customer.archived_at ? <span className="text-xs font-medium text-slate-600">Silindi · {new Date(customer.archived_at).toLocaleDateString("tr-TR")}</span> : !sales.length && <span className="text-[#4E5D55]">Aktif satış yok</span>}
+                  {customer.archived_at ? <span className="text-xs font-medium text-slate-600">Silindi · {new Date(customer.archived_at).toLocaleDateString("tr-TR")}</span> : !sales.length && <span className="text-ink-muted">Aktif satış yok</span>}
                   {sales.map((sale) => (
                     <div key={sale.id} className="space-y-1">
                       {!sale.animal && (
@@ -395,21 +404,21 @@ export default function MusterilerPage() {
                 <div className="flex flex-wrap items-center gap-2 text-xs font-semibold lg:justify-end">
                   {pendingShareSales.length > 0 && (
                     <Link href={"/panel/hisse-atama?saleId=" + pendingShareSales[0].id}
-                      className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-amber-700 px-3 text-white hover:bg-amber-800">
+                      className="ui-press inline-flex h-10 items-center gap-1.5 rounded-lg bg-amber-700 px-3 text-white hover:bg-amber-800">
                       <PieChart className="size-4" />Hisse Ata
                     </Link>
                   )}
                   <button type="button" onClick={() => setDetailId(customer.id)}
-                    className="inline-flex h-10 items-center gap-1 rounded-lg bg-[#14532D] px-3 text-white hover:bg-[#0F3F22]">
+                    className="ui-press inline-flex h-10 items-center gap-1 rounded-lg bg-brand px-3 text-white hover:bg-brand-hover">
                     <Info className="size-4" />Detay
                   </button>
                   {!customer.archived_at && <>
                   <button type="button" onClick={() => openEdit(customer)}
-                    title="Düzenle" aria-label={customer.full_name + " kaydını düzenle"} className="inline-flex h-10 items-center justify-center gap-1 rounded-lg border border-[#DCE3DF] bg-white px-2.5">
+                    title="Düzenle" aria-label={customer.full_name + " kaydını düzenle"} className="ui-press inline-flex h-10 items-center justify-center gap-1 rounded-lg border border-line bg-white px-2.5">
                     <Edit3 className="size-4" /><span className="hidden sm:inline">Düzenle</span>
                   </button>
                   <button type="button" onClick={() => handleDelete(customer)} title="Müşteriyi sil"
-                    aria-label={customer.full_name + " kaydını sil"} className="grid size-10 place-items-center rounded-lg border border-red-100 bg-white text-red-700 hover:bg-red-50">
+                    aria-label={customer.full_name + " kaydını sil"} className="ui-press grid size-10 place-items-center rounded-lg border border-red-100 bg-white text-red-700 hover:bg-red-50">
                     <Trash2 className="size-4" />
                   </button>
                   </>}
@@ -427,19 +436,19 @@ export default function MusterilerPage() {
 
       {modalOpen ? (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
+          className="ui-backdrop fixed inset-0 z-50 flex items-end justify-center bg-black/45 p-0 sm:items-center sm:p-4"
           role="dialog"
           aria-modal="true"
         >
-          <div className="w-full max-w-lg rounded-2xl border border-[#DCE3DF] bg-white p-6 shadow-xl">
-            <div className="flex items-center justify-between border-b border-[#DCE3DF] pb-4">
-              <h2 className="text-lg font-extrabold text-[#111915]">
+          <div className="ui-sheet max-h-[94dvh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-t-3xl border border-line bg-white p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-xl sm:rounded-2xl sm:p-6">
+            <div className="flex items-center justify-between border-b border-line pb-4">
+              <h2 className="text-lg font-extrabold text-ink">
                 Müşteri Bilgilerini Düzenle
               </h2>
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
-                className="rounded-lg p-1.5 text-[#4E5D55] hover:bg-[#EDF2EF]"
+                className="ui-press rounded-lg p-1.5 text-ink-muted hover:bg-line-soft"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -453,7 +462,7 @@ export default function MusterilerPage() {
               ) : null}
 
               <div>
-                <label className="block text-sm font-medium text-[#111915]">
+                <label className="block text-sm font-medium text-ink">
                   Ad Soyad *
                 </label>
                 <input
@@ -464,12 +473,12 @@ export default function MusterilerPage() {
                     setForm({ ...form, full_name: e.target.value })
                   }
                   placeholder="Örn. Yusuf Karahan"
-                  className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm focus:border-[#14532D] focus:outline-none"
+                  className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm focus:border-brand focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-[#111915]">
+                <label className="block text-sm font-medium text-ink">
                   Telefon Numarası *
                 </label>
                 <input
@@ -478,12 +487,12 @@ export default function MusterilerPage() {
                   value={form.phone}
                   onChange={(e) => setForm({ ...form, phone: e.target.value })}
                   placeholder="05XX XXX XX XX"
-                  className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm tabular-nums focus:border-[#14532D] focus:outline-none"
+                  className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm tabular-nums focus:border-brand focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-[#111915]">
+                <label className="block text-sm font-medium text-ink">
                   Özel İstek / Not
                 </label>
                 <textarea
@@ -491,22 +500,22 @@ export default function MusterilerPage() {
                   value={form.notes}
                   onChange={(e) => setForm({ ...form, notes: e.target.value })}
                   placeholder="Örn. Kemiksiz pay istiyor, 1. gün öğleden sonra gelecek..."
-                  className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm focus:border-[#14532D] focus:outline-none"
+                  className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm focus:border-brand focus:outline-none"
                 />
               </div>
 
-              <div className="flex justify-end gap-2.5 border-t border-[#DCE3DF] pt-4">
+              <div className="flex justify-end gap-2.5 border-t border-line pt-4">
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
-                  className="rounded-xl border border-[#DCE3DF] px-4 py-2 text-sm font-semibold text-[#4E5D55] hover:bg-[#EDF2EF]"
+                  className="ui-press rounded-xl border border-line px-4 py-2 text-sm font-semibold text-ink-muted hover:bg-line-soft"
                 >
                   Vazgeç
                 </button>
                 <button
                   type="submit"
                   disabled={saving}
-                  className="rounded-xl bg-[#14532D] px-5 py-2 text-sm font-semibold text-white transition-colors duration-150 hover:bg-[#0F3F22] disabled:opacity-60"
+                  className="ui-press rounded-xl bg-brand px-5 py-2 text-sm font-semibold text-white transition-colors duration-150 hover:bg-brand-hover disabled:opacity-60"
                 >
                   {saving ? "Kaydediliyor..." : "Müşteriyi Güncelle"}
                 </button>

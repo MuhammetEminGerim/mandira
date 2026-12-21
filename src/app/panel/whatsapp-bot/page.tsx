@@ -85,23 +85,23 @@ export default function WhatsAppBotPage() {
     <div className="space-y-6">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight text-[#111915]">
+          <h1 className="text-2xl font-extrabold tracking-tight text-ink">
             Otomatik WhatsApp Botu ve Simülatör
           </h1>
-          <p className="mt-1 text-sm text-[#4E5D55]">
+          <p className="mt-1 text-sm text-ink-muted">
             Müşteri WhatsApp&apos;tan Belge Numarası (KRB-2026-...) veya mesaj
             attığında Meta WhatsApp Cloud API üzerinden otomatik durum yanıtı
             gönderilir
           </p>
         </div>
 
-        <div className="rounded-xl border border-[#DCE3DF] bg-white px-4 py-2 text-sm">
+        <div className="rounded-xl border border-line bg-white px-4 py-2 text-sm">
           Durum:{" "}
           <strong
             className={
               snapshot?.meta.whatsapp_api_connected
                 ? "text-[#15803D]"
-                : "text-[#111915]"
+                : "text-ink"
             }
           >
             {snapshot?.meta.whatsapp_api_connected
@@ -112,8 +112,8 @@ export default function WhatsAppBotPage() {
       </div>
 
       <div className="grid min-w-0 gap-6 lg:grid-cols-12">
-        <section className="flex min-w-0 flex-col overflow-hidden rounded-2xl border border-[#DCE3DF] bg-white lg:col-span-7">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#DCE3DF] bg-[#14532D] px-4 py-3.5 text-white sm:px-5">
+        <section className="flex min-w-0 flex-col overflow-hidden ui-card lg:col-span-7">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-brand px-4 py-3.5 text-white sm:px-5">
             <div className="flex min-w-0 items-center gap-2.5">
               <MessageSquare className="h-5 w-5 shrink-0" />
               <div className="min-w-0">
@@ -137,7 +137,7 @@ export default function WhatsAppBotPage() {
             </label>
           </div>
 
-          <div className="flex-1 space-y-3 bg-[#EDF2EF] p-4 min-h-[340px] max-h-[460px] overflow-y-auto sm:p-5">
+          <div className="flex-1 space-y-3 bg-line-soft p-4 min-h-[340px] max-h-[460px] overflow-y-auto sm:p-5">
             {chat.map((item) => (
               <div
                 key={item.id}
@@ -148,8 +148,8 @@ export default function WhatsAppBotPage() {
                 <div
                   className={`max-w-[85%] whitespace-pre-line break-words rounded-2xl px-4 py-3 text-sm leading-relaxed ${
                     item.sender === "customer"
-                      ? "rounded-br-sm bg-[#14532D] text-white"
-                      : "rounded-bl-sm border border-[#DCE3DF] bg-white text-[#111915]"
+                      ? "rounded-br-sm bg-brand text-white"
+                      : "rounded-bl-sm border border-line bg-white text-ink"
                   }`}
                 >
                   {item.text}
@@ -158,14 +158,14 @@ export default function WhatsAppBotPage() {
             ))}
           </div>
 
-          <div className="border-t border-[#DCE3DF] bg-white p-4">
+          <div className="border-t border-line bg-white p-4">
             <div className="mb-3 flex flex-wrap gap-2">
               {SAMPLE_PROMPTS.map((sample) => (
                 <button
                   key={sample.text}
                   type="button"
                   onClick={() => sendTestMessage(sample.text)}
-                  className="rounded-lg border border-[#DCE3DF] bg-[#F6F8F7] px-2.5 py-1 text-xs font-semibold text-[#14532D] transition-colors duration-150 hover:bg-[#EDF2EF]"
+                  className="ui-press rounded-lg border border-line bg-page px-2.5 py-1 text-xs font-semibold text-brand transition-colors duration-150 hover:bg-line-soft"
                 >
                   {sample.label}: {sample.text}
                 </button>
@@ -184,12 +184,12 @@ export default function WhatsAppBotPage() {
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
                 placeholder="Belge No (örn. KRB-2026-101) yazın..."
-                className="min-w-0 flex-1 rounded-xl border border-[#C6D2CB] px-3.5 py-2.5 text-sm focus:border-[#14532D] focus:outline-none"
+                className="min-w-0 flex-1 rounded-xl border border-[#C6D2CB] px-3.5 py-2.5 text-sm focus:border-brand focus:outline-none"
               />
               <button
                 type="submit"
                 disabled={sending}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[#14532D] px-3 py-2.5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-[#0F3F22] disabled:opacity-60 sm:px-4"
+                className="ui-press inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-brand px-3 py-2.5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-brand-hover disabled:opacity-60 sm:px-4"
               >
                 <Send className="h-4 w-4" />
                 Gönder
@@ -199,24 +199,24 @@ export default function WhatsAppBotPage() {
         </section>
 
         <section className="min-w-0 space-y-5 lg:col-span-5">
-          <div className="min-w-0 rounded-2xl border border-[#DCE3DF] bg-white p-4 sm:p-5">
-            <div className="flex items-center gap-2 font-bold text-[#111915]">
-              <Terminal className="h-4 w-4 shrink-0 text-[#14532D]" />
+          <div className="min-w-0 ui-card p-4 sm:p-5">
+            <div className="flex items-center gap-2 font-bold text-ink">
+              <Terminal className="h-4 w-4 shrink-0 text-brand" />
               Meta WhatsApp Cloud API Kurulumu
             </div>
-            <p className="mt-2 text-sm text-[#4E5D55]">
+            <p className="mt-2 text-sm text-ink-muted">
               Vercel&apos;e yayınladıktan sonra Meta for Developers &gt; WhatsApp
               &gt; Configuration ekranında aşağıdaki adresi girin:
             </p>
 
-            <div className="mt-3 flex min-w-0 items-center gap-2 rounded-xl border border-[#DCE3DF] bg-[#F6F8F7] p-2.5">
-              <code className="min-w-0 flex-1 truncate text-xs font-semibold text-[#111915]">
+            <div className="mt-3 flex min-w-0 items-center gap-2 rounded-xl border border-line bg-page p-2.5">
+              <code className="min-w-0 flex-1 truncate text-xs font-semibold text-ink">
                 {webhookUrl}
               </code>
               <button
                 type="button"
                 onClick={copyWebhook}
-                className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-white px-2.5 py-1 text-xs font-semibold text-[#14532D] border border-[#DCE3DF]"
+                className="ui-press inline-flex shrink-0 items-center gap-1 rounded-lg bg-white px-2.5 py-1 text-xs font-semibold text-brand border border-line"
               >
                 {copied ? (
                   <>
@@ -232,7 +232,7 @@ export default function WhatsAppBotPage() {
               </button>
             </div>
 
-            <ol className="mt-4 list-decimal space-y-1.5 break-words pl-5 text-xs text-[#4E5D55]">
+            <ol className="mt-4 list-decimal space-y-1.5 break-words pl-5 text-xs text-ink-muted">
               <li>
                 Verify Token olarak <code className="break-all">WHATSAPP_VERIFY_TOKEN</code> (varsayılan:{" "}
                 <code className="break-all">mandira_kurban_2026_verify</code>) girin.
@@ -248,26 +248,26 @@ export default function WhatsAppBotPage() {
             </ol>
           </div>
 
-          <div className="rounded-2xl border border-[#DCE3DF] bg-white p-5">
-            <h2 className="text-base font-bold text-[#111915]">
+          <div className="ui-card p-5">
+            <h2 className="text-base font-bold text-ink">
               Son bot sorgu kayıtları
             </h2>
             <div className="mt-3 max-h-64 space-y-3 overflow-y-auto">
               {(snapshot?.whatsapp_logs ?? []).length === 0 ? (
-                <p className="text-xs text-[#4E5D55]">Henüz sorgu yok.</p>
+                <p className="text-xs text-ink-muted">Henüz sorgu yok.</p>
               ) : (
                 (snapshot?.whatsapp_logs ?? []).slice(0, 8).map((log) => (
                   <div
                     key={log.id}
-                    className="border-b border-[#EDF2EF] pb-2.5 text-xs"
+                    className="border-b border-line-soft pb-2.5 text-xs"
                   >
-                    <div className="flex items-center justify-between text-[#4E5D55] tabular-nums">
-                      <span className="font-semibold text-[#111915]">
+                    <div className="flex items-center justify-between text-ink-muted tabular-nums">
+                      <span className="font-semibold text-ink">
                         {log.sender_phone}
                       </span>
                       <span>{formatDateTimeTR(log.created_at)}</span>
                     </div>
-                    <div className="mt-1 text-[#111915]">
+                    <div className="mt-1 text-ink">
                       Gelen: <strong>{log.incoming_text}</strong>
                       {log.matched_sale_code
                         ? ` · Eşleşen: ${log.matched_sale_code}`

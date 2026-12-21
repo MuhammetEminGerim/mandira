@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { CheckCircle2, PieChart, Undo2 } from "lucide-react";
 import { usePanel } from "@/components/panel-context";
+import { useFeedback } from "@/components/feedback";
+import { ListSkeleton } from "@/components/ui";
 import { formatCurrency, formatPhoneTR } from "@/lib/format";
 import type { AnimalWithOccupancy, SaleWithDetails } from "@/types/mandira";
 
@@ -28,6 +30,7 @@ function HisseAtamaContent() {
   const urlAnimalId = searchParams.get("animalId");
 
   const { snapshot, loading, refresh } = usePanel();
+  const { confirm } = useFeedback();
   const [tierChoice, setTierChoice] = useState<number | null | undefined>(undefined);
   const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(
     null
@@ -269,7 +272,7 @@ function HisseAtamaContent() {
     }
   }
 
-  function handleUnassign(sales: SaleWithDetails[]) {
+  async function handleUnassign(sales: SaleWithDetails[]) {
     const first = sales[0];
     if (!first) return;
     const shareTotal = sales.reduce(
@@ -277,21 +280,22 @@ function HisseAtamaContent() {
       0
     );
     const recordSuffix = sales.length > 1 ? `${sales.length} kayıt · ` : "";
-    const ok = window.confirm(
-      `${first.customer.full_name} (${recordSuffix}${shareTotal} hisse) Küpe ${
-        first.animal?.ear_tag_no ?? ""
-      } kurbanlığından çıkarılsın mı?\n\nMüşteri tekrar "Atama Bekleyenler" listesine döner.`
-    );
+    const ok = await confirm({
+      title: `${first.customer.full_name} kurbanlıktan çıkarılsın mı?`,
+      text: `${recordSuffix}${shareTotal} hisse · Küpe ${first.animal?.ear_tag_no ?? ""}\n\nMüşteri tekrar "Atama Bekleyenler" listesine döner.`,
+      confirmLabel: "Evet, çıkar",
+      tone: "danger",
+    });
     if (ok) void assignGroup(sales.map((sale) => sale.id), null);
   }
 
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-2xl font-extrabold tracking-tight text-[#111915]">
+        <h1 className="text-2xl font-extrabold tracking-tight text-ink">
           Hisse Atama
         </h1>
-        <p className="mt-1 text-sm text-[#4E5D55]">
+        <p className="mt-1 text-sm text-ink-muted">
           Aynı müşterinin bu tipteki bekleyen hisse kayıtlarını tek kartta
           toplayıp birlikte uygun hisseli kurbanlığa atayın. Bir müşterinin
           bütün hisseleri tek hayvana yerleşir.
@@ -301,7 +305,7 @@ function HisseAtamaContent() {
       {/* Hisse tipi sekmeleri */}
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <div
-          className="inline-flex flex-wrap rounded-xl border border-[#DCE3DF] bg-white p-1"
+          className="inline-flex flex-wrap rounded-xl border border-line bg-white p-1"
           role="tablist"
         >
           {tiers.map((t) => {
@@ -320,8 +324,8 @@ function HisseAtamaContent() {
                 }}
                 className={`rounded-lg px-4 py-2 text-sm font-semibold tabular-nums transition-colors duration-150 ${
                   active
-                    ? "bg-[#14532D] text-white"
-                    : "text-[#4E5D55] hover:bg-[#EDF2EF] hover:text-[#111915]"
+                    ? "bg-brand text-white"
+                    : "text-ink-muted hover:bg-line-soft hover:text-ink"
                 }`}
               >
                 {t.price == null ? "Tipi belirtilmemiş" : formatCurrency(t.price) + " Hisse"}
@@ -346,7 +350,7 @@ function HisseAtamaContent() {
           aria-live="polite"
           className={`rounded-xl border p-3 text-sm font-medium ${
             message.tone === "ok"
-              ? "border-[#BBF7D0] bg-[#ECFDF3] text-[#14532D]"
+              ? "border-[#BBF7D0] bg-[#ECFDF3] text-brand"
               : "border-red-200 bg-red-50 text-red-800"
           }`}
         >
@@ -355,16 +359,14 @@ function HisseAtamaContent() {
       ) : null}
 
       {loading && !snapshot ? (
-        <div className="rounded-2xl border border-[#DCE3DF] bg-white p-8 text-sm text-[#4E5D55]">
-          Yükleniyor...
-        </div>
+        <ListSkeleton label="Yükleniyor" />
       ) : (
         <div className="grid gap-5 lg:grid-cols-5">
           {/* Sol: atama bekleyen hisse müşterileri */}
           <section className="space-y-3 lg:col-span-2">
-            <h2 className="text-sm font-bold text-[#111915]">
+            <h2 className="text-sm font-bold text-ink">
               1. Atama Bekleyenler
-              <span className="ml-1.5 font-medium text-[#4E5D55]">
+              <span className="ml-1.5 font-medium text-ink-muted">
                 ({pendingCustomerCount} müşteri · {pendingTotalShares} hisse)
               </span>
             </h2>
@@ -377,12 +379,12 @@ function HisseAtamaContent() {
             ) : null}
 
             {pendingGroups.length === 0 ? (
-              <div className="rounded-2xl border border-[#DCE3DF] bg-white p-6 text-center text-sm text-[#4E5D55]">
+              <div className="ui-card p-6 text-center text-sm text-ink-muted">
                 Bu hisse tipinde atama bekleyen müşteri yok.
                 <div className="mt-3">
                   <Link
                     href="/panel/satislar?yeni=1&tur=hisse"
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#14532D] bg-white px-3.5 py-2 text-sm font-semibold text-[#14532D] hover:bg-[#ECFDF3]"
+                    className="ui-press inline-flex items-center gap-1.5 rounded-xl border border-brand bg-white px-3.5 py-2 text-sm font-semibold text-brand hover:bg-[#ECFDF3]"
                   >
                     <PieChart className="h-4 w-4" />
                     Hisse Satışı Yap
@@ -408,28 +410,28 @@ function HisseAtamaContent() {
                       }}
                       className={`w-full rounded-xl border p-3.5 text-left transition-colors duration-150 ${
                         active
-                          ? "border-[#14532D] bg-[#ECFDF3]"
-                          : "border-[#DCE3DF] bg-white hover:bg-[#F6F8F7]"
+                          ? "border-brand bg-[#ECFDF3]"
+                          : "border-line bg-white hover:bg-page"
                       }`}
                     >
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
-                          <div className="truncate font-bold text-[#111915]">
+                          <div className="truncate font-bold text-ink">
                             {group.customer.full_name}
                           </div>
-                          <div className="text-xs text-[#4E5D55] tabular-nums">
+                          <div className="text-xs text-ink-muted tabular-nums">
                             {group.sales.length > 1
                               ? `${group.sales.length} kayıt · `
                               : `${group.sales[0].sale_code} · `}
                             {formatPhoneTR(group.customer.phone)}
                           </div>
                         </div>
-                        <span className="shrink-0 rounded-lg bg-[#14532D] px-2.5 py-1 text-center text-sm font-extrabold text-white tabular-nums">
+                        <span className="shrink-0 rounded-lg bg-brand px-2.5 py-1 text-center text-sm font-extrabold text-white tabular-nums">
                           {group.shareCount} Hisse
                         </span>
                       </div>
                       {group.sales.length > 1 ? (
-                        <div className="mt-2 rounded-lg bg-[#F6F8F7] px-2.5 py-1.5 text-[11px] font-medium text-[#14532D]">
+                        <div className="mt-2 rounded-lg bg-page px-2.5 py-1.5 text-[11px] font-medium text-brand">
                           {group.sales.length} ayrı satış kaydı tek seferde
                           atanacak
                         </div>
@@ -446,10 +448,10 @@ function HisseAtamaContent() {
             ref={animalsSectionRef}
             className="scroll-mt-32 space-y-3 lg:col-span-3"
           >
-            <h2 className="text-sm font-bold text-[#111915]">
+            <h2 className="text-sm font-bold text-ink">
               2. Hisseli Kurbanlıklar
               {selectedGroup ? (
-                <span className="ml-1.5 font-medium text-[#14532D]">
+                <span className="ml-1.5 font-medium text-brand">
                   · {selectedGroup.customer.full_name} için yer seçin (
                   {selectedGroup.sales.length > 1
                     ? `${selectedGroup.sales.length} kayıt · `
@@ -462,14 +464,14 @@ function HisseAtamaContent() {
                   seçin
                 </span>
               ) : (
-                <span className="ml-1.5 font-medium text-[#4E5D55]">
+                <span className="ml-1.5 font-medium text-ink-muted">
                   · önce bir müşteri seçin
                 </span>
               )}
             </h2>
 
             {animals.length === 0 ? (
-              <div className="rounded-2xl border border-[#DCE3DF] bg-white p-6 text-center text-sm text-[#4E5D55]">
+              <div className="ui-card p-6 text-center text-sm text-ink-muted">
                 Bu hisse tipine uygun hisseli kurbanlık yok.
                 <div className="mt-1">
                   Hayvanlar sayfasından satış şekli &quot;Hisseli&quot;
@@ -478,7 +480,7 @@ function HisseAtamaContent() {
                 <div className="mt-3">
                   <Link
                     href="/panel/kurbanliklar"
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#DCE3DF] bg-white px-3.5 py-2 text-sm font-semibold text-[#111915] hover:bg-[#EDF2EF]"
+                    className="ui-press inline-flex items-center gap-1.5 rounded-xl border border-line bg-white px-3.5 py-2 text-sm font-semibold text-ink hover:bg-line-soft"
                   >
                     Hayvanlara Git
                   </Link>
@@ -581,13 +583,13 @@ function AnimalCard({
   return (
     <article
       className={`scroll-mt-32 rounded-2xl border bg-white p-4 ${
-        fits ? "border-[#14532D]" : "border-[#DCE3DF]"
+        fits ? "border-brand" : "border-line"
       } ${highlighted ? "ring-2 ring-amber-400 ring-offset-2" : ""}`}
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <div className="text-lg font-extrabold text-[#111915] tabular-nums">
+            <div className="text-lg font-extrabold text-ink tabular-nums">
               Küpe {animal.ear_tag_no}
             </div>
             {highlighted ? (
@@ -596,7 +598,7 @@ function AnimalCard({
               </span>
             ) : null}
           </div>
-          <div className="text-xs text-[#4E5D55] tabular-nums">
+          <div className="text-xs text-ink-muted tabular-nums">
             {animal.breed}
             {animal.live_weight_kg ? ` · Canlı ağırlık ${animal.live_weight_kg} kg` : ""}
           </div>
@@ -605,7 +607,7 @@ function AnimalCard({
               {tier ? "İlk atamada " + formatCurrency(tier) + " olarak işaretlenir." : "Hisse tipi belirtilmemiş."}
             </div>
           ) : (
-            <div className="mt-1 inline-flex items-center rounded-full border border-[#BBF7D0] bg-[#ECFDF3] px-2 py-0.5 text-xs font-semibold text-[#14532D] tabular-nums">
+            <div className="mt-1 inline-flex items-center rounded-full bg-share-soft px-2 py-0.5 text-xs font-semibold text-share-ink tabular-nums">
               Hisse tipi: {formatCurrency(animal.share_tier_price)} / hisse
             </div>
           )}
@@ -614,14 +616,14 @@ function AnimalCard({
         <div className="text-right">
           <div
             className={`text-sm font-bold tabular-nums ${
-              full ? "text-[#4E5D55]" : "text-[#14532D]"
+              full ? "text-ink-muted" : "text-brand"
             }`}
           >
             {full
               ? "Dolu"
               : `${animal.available_shares} / ${animal.total_shares} boş`}
           </div>
-          <div className="text-xs text-[#4E5D55] tabular-nums">
+          <div className="text-xs text-ink-muted tabular-nums">
             Bayram {animal.slaughter_day}. Gün · Sıra #
             {animal.slaughter_order_no ?? "-"}
           </div>
@@ -633,19 +635,19 @@ function AnimalCard({
         {cells.map((c, i) => (
           <span
             key={i}
-            className={`h-2.5 flex-1 rounded-full ${
+            className={`h-2.5 flex-1 rounded-full transition-colors duration-300 ${
               c.filled
-                ? "bg-[#14532D]"
+                ? full ? "bg-brand" : "bg-share"
                 : c.highlight
-                  ? "bg-[#86EFAC]"
-                  : "bg-[#EDF2EF]"
+                  ? "bg-share/40"
+                  : "bg-line-soft"
             }`}
           />
         ))}
       </div>
 
       {holderGroups.length > 0 ? (
-        <ul className="mt-3 divide-y divide-[#EDF2EF] rounded-xl border border-[#EDF2EF]">
+        <ul className="mt-3 divide-y divide-line-soft rounded-xl border border-line-soft">
           {holderGroups.map((holder) => {
             const canUnassign = holder.sales.every(
               (sale) => sale.sale_type === "hisse"
@@ -656,10 +658,10 @@ function AnimalCard({
                 className="flex items-center justify-between gap-3 px-3 py-2 text-sm"
               >
                 <div className="min-w-0">
-                  <span className="font-semibold text-[#111915]">
+                  <span className="font-semibold text-ink">
                     {holder.customer.full_name}
                   </span>
-                  <span className="ml-1.5 text-xs text-[#4E5D55] tabular-nums">
+                  <span className="ml-1.5 text-xs text-ink-muted tabular-nums">
                     {holder.shareCount} hisse
                     {holder.sales.length > 1
                       ? ` · ${holder.sales.length} kayıt`
@@ -671,7 +673,7 @@ function AnimalCard({
                     type="button"
                     disabled={busy}
                     onClick={() => onUnassign(holder.sales)}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-[#4E5D55] hover:bg-[#EDF2EF] hover:text-[#111915] disabled:opacity-50"
+                    className="ui-press inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-ink-muted hover:bg-line-soft hover:text-ink disabled:opacity-50"
                   >
                     <Undo2 className="h-3.5 w-3.5" />
                     Çıkar
@@ -686,7 +688,7 @@ function AnimalCard({
       {selectedShareCount !== null ? (
         <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
           {!fits ? (
-            <span className="text-xs text-[#4E5D55]">
+            <span className="text-xs text-ink-muted">
               {full
                 ? "Bu kurbanlık dolu"
                 : `Yalnızca ${animal.available_shares} boş hisse var`}
@@ -696,7 +698,7 @@ function AnimalCard({
             type="button"
             disabled={!fits || busy}
             onClick={() => onAssign(animal.id)}
-            className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#14532D] px-4 py-2.5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-[#0F3F22] disabled:cursor-not-allowed disabled:opacity-40 sm:w-auto sm:py-2"
+            className="ui-press inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-40 sm:w-auto sm:py-2"
           >
             <CheckCircle2 className="h-4 w-4" />
             {busy ? "Atanıyor..." : `Buraya Ata (${selectedShareCount} hisse)`}
@@ -711,9 +713,7 @@ export default function HisseAtamaPage() {
   return (
     <Suspense
       fallback={
-        <div className="rounded-2xl border border-[#DCE3DF] bg-white p-8 text-sm text-[#4E5D55]">
-          Hisse atama ekranı yükleniyor...
-        </div>
+        <ListSkeleton label="Hisse atama ekranı yükleniyor" />
       }
     >
       <HisseAtamaContent />

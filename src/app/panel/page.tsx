@@ -4,13 +4,18 @@ import { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import {
   ArrowRight, Wallet, History, RefreshCw, Plus, UserPlus,
+  Beef,
   FileText,
   ImageOff,
   ListOrdered,
   MessageCircle,
   PieChart,
+  Search,
+  Trash2,
 } from "lucide-react";
 import { usePanel } from "@/components/panel-context";
+import { ShareMeter } from "@/components/animal-details";
+import { AnimatedNumber, Badge, EmptyState, Skeleton, buttonClass } from "@/components/ui";
 import {
   buildCustomerWhatsAppLink,
   formatCurrency, formatDateTimeTR,
@@ -18,27 +23,42 @@ import {
 } from "@/lib/format";
 import { DELIVERY_TYPE_SHORT } from "@/lib/slaughter-schedule";
 
+const money = (n: number) => formatCurrency(Math.round(n));
+
+function DashboardSkeleton() {
+  return (
+    <div className="space-y-5" aria-busy="true" aria-label="Çiftlik verileri yükleniyor">
+      <Skeleton className="h-14 w-64" />
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-32" />)}
+      </div>
+      <div className="grid gap-4 xl:grid-cols-12">
+        <Skeleton className="h-80 xl:col-span-7" />
+        <Skeleton className="h-80 xl:col-span-5" />
+      </div>
+    </div>
+  );
+}
+
 export default function PanelDashboardPage() {
   const [query, setQuery] = useState("");
-  const { snapshot, loading, error, refresh } = usePanel();
+  const [refreshing, setRefreshing] = useState(false);
+  const { snapshot, loading, error, refresh, user } = usePanel();
   const baseUrl = useSyncExternalStore(
     () => () => {},
     () => window.location.origin,
     () => "http://localhost:3000"
   );
 
-  if (loading) {
-    return (
-      <div className="rounded-2xl border border-[#DCE3DF] bg-white p-8 text-sm text-[#4E5D55]">
-        Çiftlik verileri yükleniyor...
-      </div>
-    );
-  }
+  if (loading) return <DashboardSkeleton />;
 
   if (error || !snapshot) {
     return (
-      <div className="rounded-2xl border border-red-200 bg-red-50 p-6 text-sm font-medium text-red-800">
+      <div className="ui-card border-red-200 bg-red-50 p-6 text-sm font-medium text-red-800">
         {error || "Veriler alınamadı."}
+        <button type="button" onClick={() => void refresh()} className={buttonClass("secondary", "sm") + " ml-3"}>
+          Tekrar dene
+        </button>
       </div>
     );
   }
@@ -60,323 +80,339 @@ export default function PanelDashboardPage() {
   const sharedAnimals = animals.filter((a) => a.sale_mode === "hisseli");
   const shareCustomers = new Set(sharedSales.map((s) => s.customer_id)).size;
   const soldShares = sharedSales.reduce((n, sale) => n + sale.share_count, 0);
+  const shareCapacity = sharedAnimals.reduce((n, a) => n + a.total_shares, 0);
+  const filledShares = sharedAnimals.reduce((n, a) => n + a.sold_shares, 0);
+  const partialCount = sharedAnimals.filter((a) => a.sold_shares > 0 && a.available_shares > 0).length;
+  const collectedPct = summary.total_agreed_revenue > 0
+    ? Math.min(100, Math.round((summary.total_collected_amount / summary.total_agreed_revenue) * 100))
+    : 0;
+  const fillPct = shareCapacity > 0 ? Math.round((filledShares / shareCapacity) * 100) : 0;
+
+  async function handleRefresh() {
+    if (refreshing) return;
+    setRefreshing(true);
+    try { await refresh(); } finally { setRefreshing(false); }
+  }
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-xl font-extrabold tracking-tight text-[#111915] sm:text-2xl">
-          {settings.business_name}
-        </h1>
-        <p className="mt-1 text-sm text-[#4E5D55]">
-          Hayvan kayıtları, satışlar ve tahsilatlar
-        </p>
+    <div className="space-y-5 sm:space-y-6">
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+        <div>
+          <p className="text-sm font-medium text-ink-muted">
+            {user ? "Hoş geldin, " + user.display_name : "Hoş geldin"}
+          </p>
+          <h1 className="mt-0.5 text-xl font-extrabold tracking-tight text-ink sm:text-2xl">
+            {settings.business_name}
+          </h1>
+        </div>
+        <nav aria-label="Hızlı işlemler" className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:flex">
+          {[
+            { label: "Yeni satış", href: "/panel/satislar?yeni=1", Icon: UserPlus, variant: "primary" as const },
+            { label: "Ödeme al", href: "/panel/odemeler", Icon: Wallet, variant: "secondary" as const },
+            { label: "Hayvan ekle", href: "/panel/kurbanliklar?yeni=1", Icon: Plus, variant: "secondary" as const },
+            { label: "Hisse ata", href: "/panel/hisse-atama", Icon: PieChart, variant: "secondary" as const },
+          ].map(({ label, href, Icon, variant }) => (
+            <Link key={href} href={href} className={buttonClass(variant) + " justify-start sm:justify-center"}>
+              <Icon className="size-[18px] shrink-0" />{label}
+            </Link>
+          ))}
+        </nav>
       </div>
 
       {pendingShareCount > 0 ? (
-        <section className="flex flex-col gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-900">
-              <PieChart className="h-5 w-5" />
+        <section className="ui-enter flex flex-col gap-3 rounded-2xl border border-amber-200 bg-pending-soft p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3 sm:items-center">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-pending-ink">
+              <PieChart className="size-5" />
             </span>
             <div>
-              <h2 className="text-base font-extrabold text-amber-950 tabular-nums">
-                Atama Bekleyen {pendingShareCount} Hisse
+              <h2 className="text-base font-extrabold text-pending-ink tabular-nums">
+                {pendingShareCount} hisse atama bekliyor
               </h2>
               <p className="mt-0.5 text-sm text-amber-900">
-                {pendingCustomerCount} müşteri bekliyor. Müşterileri uygun
-                kurbanlıklara atayın.
+                {pendingCustomerCount} müşteri bekliyor. Müşterileri uygun kurbanlıklara atayın.
               </p>
             </div>
           </div>
           <Link
             href="/panel/hisse-atama"
-            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-[#14532D] px-4 py-2.5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-[#0F3F22]"
+            className="ui-press inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-pending px-4 text-sm font-semibold text-white hover:bg-amber-700"
           >
-            Hisse Ata
-            <ArrowRight className="h-4 w-4" />
+            Hisse ata
+            <ArrowRight className="size-4" />
           </Link>
         </section>
       ) : null}
 
-      <nav aria-label="Hızlı işlemler" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        {[
-          { label: "Hayvan ekle", href: "/panel/kurbanliklar?yeni=1", Icon: Plus },
-          { label: "Yeni satış yap", href: "/panel/satislar?yeni=1", Icon: UserPlus },
-          { label: "Ödeme al", href: "/panel/odemeler", Icon: Wallet },
-          { label: "Hisse ata", href: "/panel/hisse-atama", Icon: PieChart },
-        ].map(({ label, href, Icon }) => (
-          <Link key={href} href={href} className="flex items-center gap-2 rounded-xl border border-[#DCE3DF] bg-white p-3 text-sm font-bold text-[#14532D] first:bg-[#14532D] first:text-white hover:shadow-sm">
-            <Icon className="size-5" />{label}
-          </Link>
-        ))}
-      </nav>
-      <section className="grid grid-cols-2 gap-2.5 sm:gap-4 lg:grid-cols-3">
-        <div className="min-w-0 rounded-xl border border-[#DCE3DF] bg-white p-3 sm:rounded-2xl sm:p-5">
-          <div className="text-sm text-[#4E5D55]">
-            Kayıtlı hayvan
+      <section aria-label="Özet" className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+        <Link href="/panel/kurbanliklar" className="ui-card ui-card-hover min-w-0 p-4 sm:p-5">
+          <div className="flex items-center justify-between text-sm font-medium text-ink-muted">
+            Hayvanlar
+            <span className="flex size-8 items-center justify-center rounded-lg bg-earth-soft text-earth-ink"><Beef className="size-4" /></span>
           </div>
-          <div className="mt-1.5 text-lg font-extrabold leading-tight text-[#111915] tabular-nums sm:mt-2 sm:text-2xl">
-            {summary.total_animals} hayvan
+          <div className="mt-2 text-2xl font-extrabold leading-tight text-ink sm:text-3xl">
+            <AnimatedNumber value={summary.total_animals} />
           </div>
-          <div className="mt-1 text-sm text-[#4E5D55] tabular-nums">
+          <div className="mt-1 text-xs text-ink-muted tabular-nums sm:text-sm">
+            {openAnimals.length} satışa açık · {summary.sold_animals_count} satıldı
+          </div>
+          <div className="mt-0.5 text-xs text-ink-muted tabular-nums">
             {summary.buyukbas_count} büyükbaş · {summary.kucukbas_count} küçükbaş
           </div>
-        </div>
+        </Link>
 
-        <div className="min-w-0 rounded-xl border border-[#DCE3DF] bg-white p-3 sm:rounded-2xl sm:p-5">
-          <div className="text-sm text-[#4E5D55]">Tamamı satılan</div>
-          <div className="mt-1.5 text-lg font-extrabold leading-tight text-[#111915] tabular-nums sm:mt-2 sm:text-2xl">
-            {summary.sold_animals_count} hayvan
+        <Link href="/panel/hisse-atama" className="ui-card ui-card-hover min-w-0 p-4 sm:p-5">
+          <div className="flex items-center justify-between text-sm font-medium text-ink-muted">
+            Hisse doluluğu
+            <span className="flex size-8 items-center justify-center rounded-lg bg-share-soft text-share-ink"><PieChart className="size-4" /></span>
           </div>
-          <div className="mt-1 text-sm text-[#4E5D55] tabular-nums">
-            {sharedAnimals.filter((a) => a.sold_shares > 0 && a.available_shares > 0).length} hayvan kısmen satıldı
+          <div className="mt-2 flex items-baseline gap-1 text-2xl font-extrabold leading-tight text-ink sm:text-3xl">
+            <AnimatedNumber value={filledShares} />
+            <span className="text-base font-semibold text-ink-muted">/ {shareCapacity}</span>
           </div>
-        </div>
+          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-share-soft" aria-hidden="true">
+            <div className="ui-grow-x h-full rounded-full bg-share" style={{ width: fillPct + "%" }} />
+          </div>
+          <div className="mt-2 text-xs text-ink-muted tabular-nums sm:text-sm">
+            {soldShares} hisse satıldı · {shareCustomers} müşteri
+            {partialCount ? " · " + partialCount + " hayvan kısmi" : ""}
+          </div>
+        </Link>
 
-        <div className="min-w-0 rounded-xl border border-[#DCE3DF] bg-white p-3 sm:rounded-2xl sm:p-5">
-          <div className="text-sm text-[#4E5D55]">Satılan hisse</div>
-          <div className="mt-1.5 text-lg font-extrabold leading-tight text-[#111915] tabular-nums sm:mt-2 sm:text-2xl">
-            {soldShares} hisse
+        <Link href="/panel/odemeler" className="ui-card ui-card-hover col-span-2 min-w-0 p-4 sm:p-5">
+          <div className="flex items-center justify-between text-sm font-medium text-ink-muted">
+            Tahsilat
+            <span className="tabular-nums">%{collectedPct}</span>
           </div>
-          <div className="mt-1 text-sm text-[#4E5D55] tabular-nums">
-            {shareCustomers} müşteri · {pendingShareCount} hisse atama bekliyor
+          <div className="mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            <span className="text-2xl font-extrabold leading-tight text-emerald-700 sm:text-3xl">
+              <AnimatedNumber value={summary.total_collected_amount} format={money} />
+            </span>
+            <span className="text-sm text-ink-muted tabular-nums">/ {money(summary.total_agreed_revenue)}</span>
           </div>
-        </div>
-
-        <div className="min-w-0 rounded-xl border border-[#DCE3DF] bg-white p-3 sm:rounded-2xl sm:p-5">
-          <div className="text-sm text-[#4E5D55]">Toplam Satış Tutarı</div>
-          <div className="mt-1.5 text-lg font-extrabold leading-tight text-[#111915] tabular-nums sm:mt-2 sm:text-2xl">
-            {formatCurrency(summary.total_agreed_revenue)}
+          <div className="mt-2 h-2 overflow-hidden rounded-full bg-sage" aria-hidden="true">
+            <div className="ui-grow-x h-full rounded-full bg-brand" style={{ width: collectedPct + "%" }} />
           </div>
-          <div className="mt-1 text-sm text-[#4E5D55]">
-            {summary.active_sales_count} satış kaydı
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs sm:text-sm">
+            <span className="font-semibold text-danger tabular-nums">
+              Kalan alacak <AnimatedNumber value={summary.total_remaining_amount} format={money} />
+            </span>
+            <span className="text-ink-muted tabular-nums">{summary.active_sales_count} satış kaydı</span>
           </div>
-        </div>
-
-        <div className="min-w-0 rounded-xl border border-[#DCE3DF] bg-white p-3 sm:rounded-2xl sm:p-5">
-          <div className="text-sm text-[#4E5D55]">Tahsil Edilen Tutar</div>
-          <div className="mt-1.5 text-lg font-extrabold leading-tight text-[#15803D] tabular-nums sm:mt-2 sm:text-2xl">
-            {formatCurrency(summary.total_collected_amount)}
-          </div>
-          <div className="mt-1 text-sm text-[#4E5D55]">
-            Kapora ve tüm tahsilatlar
-          </div>
-        </div>
-
-        <div className="min-w-0 rounded-xl border border-[#DCE3DF] bg-white p-3 sm:rounded-2xl sm:p-5">
-          <div className="text-sm text-[#4E5D55]">
-            Kalan Alacak
-          </div>
-          <div className="mt-1.5 text-lg font-extrabold leading-tight text-[#B91C1C] tabular-nums sm:mt-2 sm:text-2xl">
-            {formatCurrency(summary.total_remaining_amount)}
-          </div>
-          <div className="mt-1 text-sm text-[#4E5D55] tabular-nums">
-            {summary.scheduled_slaughter_count} kesimli ·{" "}
-            {summary.live_delivery_count} canlı teslim
-          </div>
-        </div>
+        </Link>
       </section>
 
-      <section className="overflow-hidden rounded-2xl border border-[#DCE3DF] bg-white">
-        <header className="flex flex-wrap items-center gap-3 border-b border-[#EDF2EF] px-4 py-3">
-          <h2 className="mr-auto font-bold">Son hareketler <span className="text-xs font-medium text-slate-500">({events.length})</span></h2>
-          <button type="button" onClick={() => void refresh()} aria-label="Hareketleri yenile" className="p-2 text-emerald-800"><RefreshCw className="size-4" /></button>
-          <input type="search" value={query} onChange={e => setQuery(e.target.value)} aria-label="Hareketlerde ara"
-            className="w-full rounded-lg border border-[#DCE3DF] px-3 py-2 text-sm sm:w-72" placeholder="Müşteri, işlem veya kaydeden ara…" />
-        </header>
-        <ul key={query} className="max-h-72 divide-y divide-[#EDF2EF] overflow-y-auto overscroll-contain">
-          {!events.length && <li className="p-5 text-sm">Hareket bulunamadı.</li>}
-          {events.map(e => {
-            const money = /ödeme|tahsilat|kapora/i.test(e.title.toLocaleLowerCase("tr"));
-            const Icon = money ? Wallet : History;
-            const tone = /silindi|iptal/.test(e.title) ? "bg-red-50 text-red-700" : money ? "bg-emerald-50 text-emerald-800" : "bg-blue-50 text-blue-700";
-            return <li key={e.id} className="flex items-center gap-3 px-4 py-3 text-sm">
-              <span className={"shrink-0 rounded-full p-2 " + tone}><Icon className="size-4" /></span>
-              <div className="min-w-0 flex-1 break-words">
-                <strong>{e.title}</strong>
-                <p className="mt-1 text-xs text-slate-600">{e.detail}</p>
-              </div>
-              <div className="max-w-28 text-right text-xs text-slate-600 sm:max-w-none">
-                <p className="font-semibold">{e.actor}</p>
-                <time dateTime={e.created_at}>{formatDateTimeTR(e.created_at)}</time>
-              </div>
-            </li>;
-          })}
-        </ul>
-      </section>
-      <div className="grid min-w-0 gap-4 sm:gap-6 xl:grid-cols-12">
-        <section className="flex h-[clamp(22rem,54dvh,38rem)] min-w-0 flex-col overflow-hidden rounded-2xl border border-[#DCE3DF] bg-white xl:col-span-7">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DCE3DF] px-4 py-3.5 sm:px-5 sm:py-4">
-            <h2 className="text-base font-bold text-[#111915]">
-              Son satışlar ve müşteri atamaları
+      <div className="grid min-w-0 gap-4 sm:gap-5 xl:grid-cols-12">
+        <section className="ui-card flex h-[clamp(22rem,52dvh,34rem)] min-w-0 flex-col overflow-hidden xl:col-span-7">
+          <header className="flex flex-wrap items-center gap-2 border-b border-line-soft px-4 py-3 sm:px-5">
+            <h2 className="mr-auto font-bold">
+              Son hareketler <span className="text-xs font-medium text-ink-muted tabular-nums">({events.length})</span>
             </h2>
-            <Link
-              href="/panel/satislar"
-              className="inline-flex shrink-0 items-center gap-1 text-sm font-semibold text-[#14532D] hover:underline"
+            <button
+              type="button"
+              onClick={() => void handleRefresh()}
+              aria-label="Hareketleri yenile"
+              className="ui-press flex size-9 items-center justify-center rounded-lg text-brand hover:bg-sage"
             >
-              Tüm satışlar
-              <ArrowRight className="h-4 w-4" />
-            </Link>
-          </div>
-
-          <div role="region" aria-label="Son satışlar" tabIndex={0} className="min-h-0 flex-1 divide-y divide-[#EDF2EF] overflow-y-auto overscroll-y-contain [scrollbar-gutter:stable]">
-            {!recentSales.length && <p className="p-5 text-sm text-[#4E5D55]">Henüz satış yok.</p>}
-            {recentSales.map((sale) => {
-              const shared = sale.sale_type === "hisse";
-              const animal = sale.animal;
-              const waHref = buildCustomerWhatsAppLink({
-                phone: sale.customer.phone,
-                businessName: settings.business_name,
-                customerName: sale.customer.full_name,
-                saleCode: sale.sale_code,
-                earTagNo: animal?.ear_tag_no ?? null,
-                shareLabel: getSaleShareLabel(sale),
-                deliveryType: sale.delivery_type,
-                slaughterDay: animal?.slaughter_day ?? null,
-                slaughterOrderNo: animal?.slaughter_order_no ?? null,
-                computedSlaughterTime: sale.computed_slaughter_time,
-                agreedPrice: sale.agreed_price,
-                paidAmount: sale.paid_amount,
-                remainingAmount: sale.remaining_amount,
-                baseUrl,
-              });
-              return (
-                <article key={sale.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-5">
-                  <div className="min-w-0 space-y-1.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className={shared
-                        ? "rounded-lg bg-violet-100 px-2.5 py-1 text-xs font-bold text-violet-900"
-                        : "rounded-lg bg-emerald-100 px-2.5 py-1 text-xs font-bold text-emerald-900"}>
-                        {shared ? "Hisseli · " + sale.share_count + " hisse" : "Tam Kurban"}
-                      </span>
-                      <strong className="break-words text-sm">{sale.customer.full_name}</strong>
-                    </div>
-                    <p className="text-sm">{animal ? "Küpe " + animal.ear_tag_no : "Hayvan ataması bekliyor"}</p>
-                    <p className="text-xs text-[#4E5D55]">
-                      {DELIVERY_TYPE_SHORT[sale.delivery_type]}
-                      {animal && sale.delivery_type !== "canli_teslim" && (
-                        <> · {animal.slaughter_day}. gün · Sıra {animal.slaughter_order_no ?? "belirlenmedi"} · {sale.computed_slaughter_time}</>
-                      )}
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
-                    {shared && !animal && (
-                      <Link className="rounded-lg bg-amber-100 px-3 py-2 text-amber-900" href={"/panel/hisse-atama?saleId=" + sale.id}>Hisse Ata</Link>
-                    )}
-                    <Link href={"/belge/" + sale.id} className="inline-flex items-center gap-1 rounded-lg border border-[#DCE3DF] px-3 py-2">
-                      <FileText className="size-4" />PDF
-                    </Link>
-                    <a href={waHref} target="_blank" rel="noreferrer" aria-label={sale.customer.full_name + " için WhatsApp"}
-                      className="rounded-lg bg-emerald-50 p-2 text-emerald-800">
-                      <MessageCircle className="size-5" />
-                    </a>
-                  </div>
-                </article>
-              );
+              <RefreshCw className={"size-4 " + (refreshing ? "animate-spin" : "")} />
+            </button>
+            <label className="relative w-full sm:w-64">
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted" aria-hidden="true" />
+              <input
+                type="search"
+                value={query}
+                onChange={e => setQuery(e.target.value)}
+                aria-label="Hareketlerde ara"
+                className="w-full rounded-xl border border-line bg-page py-2 pl-9 pr-3 text-sm transition-colors focus:border-brand focus:bg-white focus:outline-none"
+                placeholder="Müşteri, işlem veya kaydeden ara…"
+              />
+            </label>
+          </header>
+          <ul key={query} className="min-h-0 flex-1 divide-y divide-line-soft overflow-y-auto overscroll-contain [scrollbar-gutter:stable]">
+            {!events.length && (
+              <li>
+                <EmptyState
+                  icon={<History className="size-6" />}
+                  title={query ? "Aramaya uyan hareket yok" : "Henüz hareket yok"}
+                  text={query ? "Farklı bir isim veya işlem deneyin." : "Satış, ödeme ve hayvan kayıtları burada listelenir."}
+                />
+              </li>
+            )}
+            {events.map(e => {
+              const isMoney = /ödeme|tahsilat|kapora/i.test(e.title.toLocaleLowerCase("tr"));
+              const removed = /silindi|iptal/.test(e.title);
+              const isShare = /hisse/i.test(e.title.toLocaleLowerCase("tr"));
+              const Icon = removed ? Trash2 : isMoney ? Wallet : isShare ? PieChart : History;
+              const tone = removed ? "bg-red-50 text-red-700"
+                : isMoney ? "bg-emerald-50 text-emerald-800"
+                : isShare ? "bg-share-soft text-share-ink"
+                : "bg-earth-soft text-earth-ink";
+              return <li key={e.id} className="flex items-start gap-3 px-4 py-3 text-sm transition-colors hover:bg-page sm:px-5">
+                <span className={"mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl " + tone}><Icon className="size-4" /></span>
+                <div className="min-w-0 flex-1 break-words">
+                  <p className="font-semibold text-ink">{e.title}</p>
+                  <p className="mt-0.5 text-xs text-ink-muted">{e.detail}</p>
+                </div>
+                <div className="max-w-28 shrink-0 text-right text-xs text-ink-muted sm:max-w-none">
+                  <p className="font-semibold text-ink">{e.actor}</p>
+                  <time dateTime={e.created_at}>{formatDateTimeTR(e.created_at)}</time>
+                </div>
+              </li>;
             })}
-          </div>
+          </ul>
         </section>
 
-        <section className="flex h-[clamp(22rem,54dvh,38rem)] min-w-0 flex-col overflow-hidden rounded-2xl border border-[#DCE3DF] bg-white xl:col-span-5">
-          <div className="flex min-h-0 flex-1 flex-col">
-            <div className="flex items-center justify-between border-b border-[#DCE3DF] px-5 py-4">
-              <h2 className="text-base font-bold text-[#111915]">
-                Satışa açık kurbanlıklar
-              </h2>
-              <Link
-                href="/panel/kurbanliklar"
-                className="text-sm font-semibold text-[#14532D] hover:underline"
-              >
-                Tümü
-              </Link>
-            </div>
+        <section className="ui-card flex h-[clamp(22rem,52dvh,34rem)] min-w-0 flex-col overflow-hidden xl:col-span-5">
+          <header className="flex items-center justify-between border-b border-line-soft px-4 py-3 sm:px-5">
+            <h2 className="font-bold">
+              Satışa açık kurbanlıklar <span className="text-xs font-medium text-ink-muted tabular-nums">({openAnimals.length})</span>
+            </h2>
+            <Link href="/panel/kurbanliklar" className="inline-flex items-center gap-1 text-sm font-semibold text-brand hover:underline">
+              Tümü <ArrowRight className="size-4" />
+            </Link>
+          </header>
 
-            <div role="region" aria-label="Satışa açık kurbanlıklar" tabIndex={0} className="min-h-0 flex-1 divide-y divide-[#EDF2EF] overflow-y-auto overscroll-y-contain [scrollbar-gutter:stable]">
-              {openAnimals.length === 0 ? (
-                <div className="p-5 text-sm text-[#4E5D55]">
-                  {animals.length === 0
-                    ? "Henüz kurbanlık eklenmedi."
-                    : "Tüm kurbanlıklar satıldı."}
-                </div>
-              ) : (
-                openAnimals.map((animal) => {
-                  const isHisseli = animal.sale_mode === "hisseli";
-                  const pct = isHisseli
-                    ? Math.round(
-                        (animal.sold_shares / animal.total_shares) * 100
-                      )
-                    : 0;
-                  return (
-                    <div key={animal.id} className="flex flex-wrap items-center gap-3 p-4">
-                      {animal.photo_url ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img src={animal.photo_url} alt={animal.breed + " · " + animal.ear_tag_no}
-                          loading="lazy" className="h-20 w-24 rounded-xl border border-[#DCE3DF] object-cover" />
-                      ) : (
-                        <div className="flex h-20 w-24 flex-col items-center justify-center gap-1 rounded-xl bg-[#EDF2EF] text-xs text-[#4E5D55]">
-                          <ImageOff className="size-5" />Fotoğraf yok
-                        </div>
-                      )}
-                      <div className="min-w-0 flex-1 basis-44">
-                      <div className="flex flex-wrap items-center justify-between gap-3">
+          <div role="region" aria-label="Satışa açık kurbanlıklar" tabIndex={0} className="min-h-0 flex-1 divide-y divide-line-soft overflow-y-auto overscroll-y-contain [scrollbar-gutter:stable]">
+            {openAnimals.length === 0 ? (
+              <EmptyState
+                icon={<Beef className="size-6" />}
+                title={animals.length === 0 ? "Henüz kurbanlık eklenmedi." : "Tüm kurbanlıklar satıldı."}
+                action={animals.length === 0
+                  ? <Link href="/panel/kurbanliklar?yeni=1" className={buttonClass("primary", "sm")}><Plus className="size-4" />Hayvan ekle</Link>
+                  : undefined}
+              />
+            ) : (
+              openAnimals.map((animal) => {
+                const isHisseli = animal.sale_mode === "hisseli";
+                return (
+                  <div key={animal.id} className="flex gap-3 p-3 transition-colors hover:bg-page sm:p-4">
+                    {animal.photo_url ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={animal.photo_url} alt={animal.breed + " · " + animal.ear_tag_no}
+                        loading="lazy" className="size-[72px] shrink-0 rounded-xl object-cover sm:h-20 sm:w-24" />
+                    ) : (
+                      <div className="flex size-[72px] shrink-0 flex-col items-center justify-center gap-1 rounded-xl bg-line-soft text-[11px] text-ink-muted sm:h-20 sm:w-24">
+                        <ImageOff className="size-5" />Fotoğraf yok
+                      </div>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <div className="font-bold text-[#111915] tabular-nums">
-                            {animal.ear_tag_no}
+                          <div className="font-bold text-ink tabular-nums">{animal.ear_tag_no}</div>
+                          <div className="truncate text-xs text-ink-muted">
+                            {animal.breed} · {animal.live_weight_kg ? `${animal.live_weight_kg} kg canlı` : "Kilo girilmedi"}
                           </div>
-                          <div className="text-xs text-[#4E5D55]">
-                            {animal.breed} ·{" "}
-                            {animal.live_weight_kg
-                              ? `${animal.live_weight_kg} kg`
-                              : "Kilo girilmedi"}
-                            {isHisseli ? "" : " · Tekil"}
-                          </div>
+                        </div>
+                        {isHisseli
+                          ? <Badge tone="share">Hisseli{animal.share_tier_price ? " · " + formatCurrency(animal.share_tier_price) : ""}</Badge>
+                          : <Badge tone="earth">Tam kurban</Badge>}
+                      </div>
+                      <div className="mt-2 flex items-end gap-3">
+                        <div className="min-w-0 flex-1">
+                          {isHisseli ? <ShareMeter animal={animal} /> : <p className="text-xs text-ink-muted">Satışa uygun</p>}
                         </div>
                         <Link
-                          href={
-                            isHisseli
-                              ? `/panel/hisse-atama?animalId=${animal.id}`
-                              : `/panel/satislar?yeni=1&animalId=${animal.id}`
-                          }
-                          className="shrink-0 rounded-lg bg-[#EDF2EF] px-3 py-1.5 text-xs font-semibold text-[#14532D] transition-colors duration-150 hover:bg-[#DCE7E0]"
+                          href={isHisseli ? `/panel/hisse-atama?animalId=${animal.id}` : `/panel/satislar?yeni=1&animalId=${animal.id}`}
+                          className={buttonClass("soft", "sm") + " shrink-0"}
                         >
-                          {isHisseli ? "Hisse Ata" : "Satış Yap"}
+                          {isHisseli ? "Hisse ata" : "Satış yap"}
                         </Link>
                       </div>
-
-                      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-[#4E5D55] tabular-nums">
-                        <span>
-                          {isHisseli
-                            ? `${animal.sold_shares} / ${animal.total_shares} hisse dolu (${animal.available_shares} boş)`
-                            : "Satışa uygun (Tekil kurban)"}
-                        </span>
-                      </div>
-                      </div>
-                      {isHisseli ? (
-                        <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-[#EDF2EF]">
-                          <div
-                            className="h-full rounded-full bg-[#14532D]"
-                            style={{ width: `${pct}%` }}
-                          />
-                        </div>
-                      ) : null}
                     </div>
-                  );
-                })
-              )}
-            </div>
+                  </div>
+                );
+              })
+            )}
           </div>
 
-          <div className="border-t border-[#DCE3DF] p-4">
-            <Link
-              href="/panel/kesim-sirasi"
-              className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#DCE3DF] bg-[#F6F8F7] px-4 py-2.5 text-sm font-semibold text-[#111915] transition-colors duration-150 hover:bg-[#EDF2EF]"
-            >
-              <ListOrdered className="h-4 w-4 text-[#14532D]" />
-              Kesim Sırası ve Saat Planı
+          <div className="border-t border-line-soft p-3 sm:p-4">
+            <Link href="/panel/kesim-sirasi" className={buttonClass("secondary") + " w-full"}>
+              <ListOrdered className="size-4 text-brand" />
+              Kesim sırası
+              <span className="text-xs font-medium text-ink-muted tabular-nums">
+                · {summary.scheduled_slaughter_count} kesimli · {summary.live_delivery_count} canlı teslim
+              </span>
             </Link>
           </div>
         </section>
       </div>
+
+      <section className="ui-card flex h-[clamp(22rem,54dvh,36rem)] min-w-0 flex-col overflow-hidden">
+        <header className="flex flex-wrap items-center justify-between gap-2 border-b border-line-soft px-4 py-3 sm:px-5">
+          <h2 className="font-bold">Son satışlar ve müşteri atamaları</h2>
+          <Link href="/panel/satislar" className="inline-flex shrink-0 items-center gap-1 text-sm font-semibold text-brand hover:underline">
+            Tüm satışlar <ArrowRight className="size-4" />
+          </Link>
+        </header>
+
+        <div role="region" aria-label="Son satışlar" tabIndex={0} className="grid min-h-0 flex-1 auto-rows-min divide-y divide-line-soft overflow-y-auto overscroll-y-contain [scrollbar-gutter:stable] md:grid-cols-2 md:divide-y-0 md:gap-px md:bg-line-soft">
+          {!recentSales.length && (
+            <div className="bg-white md:col-span-2">
+              <EmptyState
+                icon={<UserPlus className="size-6" />}
+                title="Henüz satış yok"
+                action={<Link href="/panel/satislar?yeni=1" className={buttonClass("primary", "sm")}><Plus className="size-4" />Yeni satış</Link>}
+              />
+            </div>
+          )}
+          {recentSales.map((sale) => {
+            const shared = sale.sale_type === "hisse";
+            const animal = sale.animal;
+            const waHref = buildCustomerWhatsAppLink({
+              phone: sale.customer.phone,
+              businessName: settings.business_name,
+              customerName: sale.customer.full_name,
+              saleCode: sale.sale_code,
+              earTagNo: animal?.ear_tag_no ?? null,
+              shareLabel: getSaleShareLabel(sale),
+              deliveryType: sale.delivery_type,
+              slaughterDay: animal?.slaughter_day ?? null,
+              slaughterOrderNo: animal?.slaughter_order_no ?? null,
+              computedSlaughterTime: sale.computed_slaughter_time,
+              agreedPrice: sale.agreed_price,
+              paidAmount: sale.paid_amount,
+              remainingAmount: sale.remaining_amount,
+              baseUrl,
+            });
+            return (
+              <article key={sale.id} className="flex flex-wrap items-center justify-between gap-3 bg-white px-4 py-3.5 sm:px-5">
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <strong className="break-words text-sm">{sale.customer.full_name}</strong>
+                    {shared
+                      ? <Badge tone="share">{sale.share_count} hisse</Badge>
+                      : <Badge tone="earth">Tam kurban</Badge>}
+                  </div>
+                  <p className={"text-xs " + (animal ? "text-ink" : "font-semibold text-pending-ink")}>
+                    {animal ? "Küpe " + animal.ear_tag_no : "Hayvan ataması bekliyor"}
+                    <span className="font-normal text-ink-muted">
+                      {" · "}{DELIVERY_TYPE_SHORT[sale.delivery_type]}
+                      {animal && sale.delivery_type !== "canli_teslim" && (
+                        <> · {animal.slaughter_day}. gün · Sıra {animal.slaughter_order_no ?? "belirlenmedi"} · {sale.computed_slaughter_time}</>
+                      )}
+                    </span>
+                  </p>
+                  {sale.remaining_amount > 0
+                    ? <p className="text-xs font-semibold text-danger tabular-nums">Kalan {formatCurrency(sale.remaining_amount)}</p>
+                    : <p className="text-xs font-semibold text-emerald-700">Ödeme tamam</p>}
+                </div>
+                <div className="flex items-center gap-1.5">
+                  {shared && !animal && (
+                    <Link className="ui-press inline-flex min-h-9 items-center rounded-lg bg-pending-soft px-3 text-xs font-bold text-pending-ink hover:bg-amber-100" href={"/panel/hisse-atama?saleId=" + sale.id}>Hisse ata</Link>
+                  )}
+                  <Link href={"/belge/" + sale.id} className={buttonClass("secondary", "sm")}>
+                    <FileText className="size-4" />PDF
+                  </Link>
+                  <a href={waHref} target="_blank" rel="noreferrer" aria-label={sale.customer.full_name + " için WhatsApp"}
+                    className="ui-press flex size-9 items-center justify-center rounded-lg bg-emerald-50 text-emerald-800 hover:bg-emerald-100">
+                    <MessageCircle className="size-[18px]" />
+                  </a>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      </section>
     </div>
   );
 }

@@ -28,6 +28,8 @@ import {
 } from "@/lib/customer-segments";
 import { PriceInput } from "@/components/price-input";
 import { usePanel } from "@/components/panel-context";
+import { useFeedback } from "@/components/feedback";
+import { ListSkeleton, Skeleton } from "@/components/ui";
 import { SignaturePad } from "@/components/signature-pad";
 import {
   buildCustomerWhatsAppLink,
@@ -91,8 +93,8 @@ const DELIVERY_OPTIONS: DeliveryType[] = [
 function SaleCustomer({ sale }: { sale: SaleWithDetails }) {
   return (
     <div className="min-w-0 space-y-1">
-      <div className="break-words text-[15px] font-bold text-[#111915]">{sale.customer.full_name}</div>
-      <a href={"tel:" + sale.customer.phone} className="block whitespace-nowrap text-sm font-semibold tabular-nums text-[#14532D] hover:underline">
+      <div className="break-words text-[15px] font-bold text-ink">{sale.customer.full_name}</div>
+      <a href={"tel:" + sale.customer.phone} className="ui-press block whitespace-nowrap text-sm font-semibold tabular-nums text-brand hover:underline">
         {formatPhoneTR(sale.customer.phone)}
       </a>
       {sale.created_by_name && (
@@ -108,19 +110,19 @@ function SaleAnimal({ sale }: { sale: SaleWithDetails }) {
     <div className="space-y-1.5">
       <div className="flex flex-wrap items-center gap-1.5">
         <span className={shared
-          ? "inline-flex items-center gap-1 rounded-md bg-violet-100 px-2 py-1 text-xs font-bold text-violet-900"
-          : "rounded-md bg-emerald-100 px-2 py-1 text-xs font-bold text-emerald-900"}>
+          ? "inline-flex items-center gap-1 rounded-md bg-share-soft px-2 py-1 text-xs font-bold text-share-ink"
+          : "rounded-md bg-earth-soft px-2 py-1 text-xs font-bold text-earth-ink"}>
           {shared && <PieChart className="size-3.5" />}
           {shared ? sale.share_count + " Hisse" : "Tam Kurban"}
         </span>
         {shared && sale.share_unit_price != null && (
-          <span className="whitespace-nowrap text-xs font-semibold tabular-nums text-violet-900">{formatCurrency(sale.share_unit_price)} / hisse</span>
+          <span className="whitespace-nowrap text-xs font-semibold tabular-nums text-share-ink">{formatCurrency(sale.share_unit_price)} / hisse</span>
         )}
       </div>
       {sale.animal && (
         <>
           <div className="text-sm font-semibold">{sale.animal.ear_tag_no}</div>
-          <div className="text-xs text-[#4E5D55]">{DELIVERY_TYPE_SHORT[sale.delivery_type]}</div>
+          <div className="text-xs text-ink-muted">{DELIVERY_TYPE_SHORT[sale.delivery_type]}</div>
         </>
       )}
     </div>
@@ -137,10 +139,10 @@ function SaleSchedule({ sale }: { sale: SaleWithDetails }) {
   if (sale.delivery_type === "canli_teslim") return <span>Kesimsiz</span>;
   return (
     <div>
-      <div className="text-sm font-semibold text-[#14532D]">
+      <div className="text-sm font-semibold text-brand">
         {sale.animal.slaughter_day}. Gün · Sıra #{sale.animal.slaughter_order_no ?? "–"}
       </div>
-      <div className="mt-0.5 text-xs text-[#4E5D55]">{sale.computed_slaughter_time}</div>
+      <div className="mt-0.5 text-xs text-ink-muted">{sale.computed_slaughter_time}</div>
     </div>
   );
 }
@@ -148,6 +150,7 @@ function SaleSchedule({ sale }: { sale: SaleWithDetails }) {
 function SatislarContent() {
   const searchParams = useSearchParams();
   const { snapshot, loading, refresh } = usePanel();
+  const { confirm, toast } = useFeedback();
   const baseUrl = useSyncExternalStore(
     () => () => {},
     () => window.location.origin,
@@ -596,17 +599,21 @@ function SatislarContent() {
   }
 
   async function handleCancelSale(sale: SaleWithDetails) {
-    const ok = window.confirm(
-      `${sale.sale_code} (${sale.customer.full_name}) satışını iptal etmek istiyor musunuz?`
-    );
+    const ok = await confirm({
+      title: `${sale.sale_code} satışı iptal edilsin mi?`,
+      text: sale.customer.full_name,
+      confirmLabel: "Evet, iptal et",
+      tone: "danger",
+    });
     if (!ok) return;
-    await fetch(`/api/sales/${sale.id}`, {
+    const res = await fetch(`/api/sales/${sale.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ sale_status: "iptal" }),
     });
     if (edit?.saleId === sale.id) setEdit(null);
     await refresh();
+    toast(res.ok ? sale.sale_code + " iptal edildi." : "Satış iptal edilemedi.", res.ok ? "success" : "error");
   }
 
   function openEditSale(sale: SaleWithDetails) {
@@ -697,28 +704,32 @@ function SatislarContent() {
   }
 
   async function handleDeleteSale(sale: SaleWithDetails) {
-    const ok = window.confirm(
-      `${sale.sale_code} (${sale.customer.full_name}) satışı listeden ve toplamlardan çıkarılacak. Satış ve tahsilat geçmişi müşteri hesabında saklanacak. Devam edilsin mi?`
-    );
+    const ok = await confirm({
+      title: `${sale.sale_code} satışı silinsin mi?`,
+      text: `${sale.customer.full_name}\n\nSatış listeden ve toplamlardan çıkarılacak. Satış ve tahsilat geçmişi müşteri hesabında saklanacak.`,
+      confirmLabel: "Evet, sil",
+      tone: "danger",
+    });
     if (!ok) return;
     const res = await fetch(`/api/sales/${sale.id}`, { method: "DELETE" });
     const data = (await res.json()) as { error?: string };
     if (!res.ok) {
-      window.alert(data.error || "Satış silinemedi.");
+      toast(data.error || "Satış silinemedi.", "error");
       return;
     }
     if (edit?.saleId === sale.id) setEdit(null);
     await refresh();
+    toast(sale.sale_code + " silindi.");
   }
 
   return (
     <div className="space-y-5">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight text-[#111915]">
+          <h1 className="text-2xl font-extrabold tracking-tight text-ink">
             Satış İşlemleri
           </h1>
-          <p className="mt-1 text-sm text-[#4E5D55]">
+          <p className="mt-1 text-sm text-ink-muted">
             Tam kurban ve hisse satışlarını, tahsilatları ve belgeleri yönetin.
           </p>
         </div>
@@ -726,7 +737,7 @@ function SatislarContent() {
         <button
           type="button"
           onClick={openNewSaleModal}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#14532D] px-4 py-2.5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-[#0F3F22]"
+          className="ui-press inline-flex items-center justify-center gap-2 rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-brand-hover"
         >
           <Plus className="h-4 w-4" />
           Yeni Satış Yap
@@ -763,7 +774,7 @@ function SatislarContent() {
             type="button"
             onClick={handleConsolidateShareSales}
             disabled={consolidating}
-            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-amber-700 px-4 py-2.5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-amber-800 disabled:cursor-not-allowed disabled:opacity-60"
+            className="ui-press inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-amber-700 px-4 py-2.5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-amber-800 disabled:cursor-not-allowed disabled:opacity-60"
           >
             <PieChart className="h-4 w-4" />
             {consolidating
@@ -773,9 +784,9 @@ function SatislarContent() {
         </div>
       ) : null}
 
-      <div className="flex flex-col justify-between gap-3 rounded-2xl border border-[#DCE3DF] bg-white p-4 md:flex-row md:items-center">
+      <div className="flex flex-col justify-between gap-3 ui-card p-4 md:flex-row md:items-center">
         <div
-          className="inline-flex flex-wrap rounded-xl bg-[#EDF2EF] p-1"
+          className="inline-flex flex-wrap rounded-xl bg-line-soft p-1"
           role="tablist"
         >
           {(
@@ -795,8 +806,8 @@ function SatislarContent() {
               onClick={() => setFilter(tab.id)}
               className={`rounded-lg px-3 py-1.5 text-sm font-medium transition-colors duration-150 ${
                 filter === tab.id
-                  ? "bg-white font-semibold text-[#111915] shadow-xs"
-                  : "text-[#4E5D55] hover:text-[#111915]"
+                  ? "bg-white font-semibold text-ink shadow-xs"
+                  : "text-ink-muted hover:text-ink"
               }`}
             >
               {tab.label}
@@ -813,34 +824,34 @@ function SatislarContent() {
           ))}
         </select>
         <div className="relative w-full md:w-72">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#4E5D55]" />
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Belge no, müşteri veya küpe ara..."
-            className="w-full rounded-xl border border-[#C6D2CB] bg-white py-2 pl-9 pr-3 text-sm text-[#111915] placeholder:text-[#6B7A72] focus:border-[#14532D] focus:outline-none"
+            className="w-full rounded-xl border border-[#C6D2CB] bg-white py-2 pl-9 pr-3 text-sm text-ink placeholder:text-[#6B7A72] focus:border-brand focus:outline-none"
           />
         </div>
       </div>
 
       {tierFilter && filter !== "iptal" && (
-        <div className="flex flex-wrap gap-x-5 gap-y-1 rounded-xl bg-violet-50 px-4 py-3 text-sm text-violet-950 tabular-nums" aria-live="polite">
+        <div className="flex flex-wrap gap-x-5 gap-y-1 rounded-xl bg-share-soft px-4 py-3 text-sm text-share-ink tabular-nums" aria-live="polite">
           <strong>Filtredeki {tierTotals.shares} hisse</strong>
           <span>Tahsil edilen <b>{formatCurrency(tierTotals.paid)}</b></span>
           <span>Kalan <b>{formatCurrency(tierTotals.remaining)}</b></span>
         </div>
       )}
-      <div className="overflow-hidden rounded-2xl border border-[#DCE3DF] bg-white">
+      <div className="overflow-hidden ui-card">
         {loading ? (
-          <div className="p-8 text-sm text-[#4E5D55]">Yükleniyor...</div>
+          <div className="space-y-3 p-4" aria-busy="true" aria-label="Yükleniyor">{[0, 1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-14" />)}</div>
         ) : filteredSales.length === 0 ? (
-          <div className="p-8 text-center text-sm text-[#4E5D55]">
+          <div className="p-8 text-center text-sm text-ink-muted">
             Bu filtrede satış kaydı bulunmuyor.
           </div>
         ) : (
           <>
-          <div className="divide-y divide-[#EDF2EF] md:hidden">
+          <div className="divide-y divide-line-soft md:grid md:grid-cols-2 md:divide-y-0 md:gap-px md:bg-line-soft xl:hidden">
             {filteredSales.map((sale) => {
               const waHref = buildCustomerWhatsAppLink({
                 phone: sale.customer.phone,
@@ -859,30 +870,30 @@ function SatislarContent() {
                 baseUrl,
               });
               return (
-                <article key={sale.id} className={sale.sale_status !== "iptal" && !sale.animal_id ? "border-l-4 border-amber-500 bg-amber-50/50 p-4" : "p-4"}>
+                <article key={sale.id} className={sale.sale_status !== "iptal" && !sale.animal_id ? "border-l-4 border-amber-500 bg-amber-50 p-4" : "bg-white p-4"}>
                   <SaleCustomer sale={sale} />
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
                     <SaleAnimal sale={sale} />
                     <SaleSchedule sale={sale} />
                   </div>
-                  <div className="mt-3 grid grid-cols-3 gap-2 border-t border-[#EDF2EF] pt-3 text-xs text-[#4E5D55] tabular-nums">
-                    <div>Toplam<strong className="mt-1 block text-[#111915]">{formatCurrency(sale.agreed_price)}</strong></div>
+                  <div className="mt-3 grid grid-cols-3 gap-2 border-t border-line-soft pt-3 text-xs text-ink-muted tabular-nums">
+                    <div>Toplam<strong className="mt-1 block text-ink">{formatCurrency(sale.agreed_price)}</strong></div>
                     <div>Ödenen<strong className="mt-1 block text-emerald-800">{formatCurrency(sale.paid_amount)}</strong></div>
-                    <div>Kalan<strong className="mt-1 block text-[#111915]">{formatCurrency(sale.remaining_amount)}</strong></div>
+                    <div>Kalan<strong className="mt-1 block text-ink">{formatCurrency(sale.remaining_amount)}</strong></div>
                   </div>
                   <div className="mt-3 grid grid-cols-2 gap-2">
                     {sale.sale_type === "hisse" && sale.sale_status !== "iptal" && !sale.animal_id ? (
-                      <Link href={`/panel/hisse-atama?saleId=${encodeURIComponent(sale.id)}`} className="col-span-2 inline-flex items-center justify-center gap-1.5 rounded-lg bg-amber-600 px-3 py-2 text-xs font-semibold text-white">
+                      <Link href={`/panel/hisse-atama?saleId=${encodeURIComponent(sale.id)}`} className="ui-press col-span-2 inline-flex items-center justify-center gap-1.5 rounded-lg bg-amber-600 px-3 py-2 text-xs font-semibold text-white">
                         <PieChart className="h-3.5 w-3.5" />Hisse Ata
                       </Link>
                     ) : null}
-                    <Link href={`/belge/${sale.id}`} className="inline-flex items-center justify-center gap-1 rounded-lg bg-[#14532D] px-3 py-2 text-xs font-semibold text-white">
+                    <Link href={`/belge/${sale.id}`} className="ui-press inline-flex items-center justify-center gap-1 rounded-lg bg-brand px-3 py-2 text-xs font-semibold text-white">
                       <FileText className="h-3.5 w-3.5" />PDF Belge
                     </Link>
-                    <a href={waHref} target="_blank" rel="noreferrer" className="inline-flex items-center justify-center gap-1 rounded-lg border border-[#BBF7D0] bg-[#ECFDF3] px-3 py-2 text-xs font-semibold text-[#14532D]">
+                    <a href={waHref} target="_blank" rel="noreferrer" className="ui-press inline-flex items-center justify-center gap-1 rounded-lg border border-[#BBF7D0] bg-[#ECFDF3] px-3 py-2 text-xs font-semibold text-brand">
                       <MessageCircle className="h-3.5 w-3.5" />WhatsApp
                     </a>
-                    <button type="button" onClick={() => openEditSale(sale)} className="col-span-2 inline-flex items-center justify-center gap-1 rounded-lg border border-[#DCE3DF] bg-white px-3 py-2 text-xs font-semibold text-[#111915]">
+                    <button type="button" onClick={() => openEditSale(sale)} className="ui-press col-span-2 inline-flex items-center justify-center gap-1 rounded-lg border border-line bg-white px-3 py-2 text-xs font-semibold text-ink">
                       <Edit3 className="h-3.5 w-3.5" />Düzenle
                     </button>
                   </div>
@@ -890,9 +901,9 @@ function SatislarContent() {
               );
             })}
           </div>
-          <div className="hidden overflow-x-auto overscroll-x-contain md:block">
-            <table className="w-full min-w-[940px] text-left text-sm [&_td.text-right]:whitespace-nowrap">
-              <thead className="border-b border-[#DCE3DF] bg-[#F6F8F7] text-[#4E5D55]">
+          <div className="hidden overflow-x-auto overscroll-x-contain xl:block">
+            <table className="w-full text-left text-sm [&_td.text-right]:whitespace-nowrap">
+              <thead className="border-b border-line bg-page text-ink-muted">
                 <tr>
                   <th className="px-5 py-3 font-semibold">Müşteri</th>
                   <th className="px-4 py-3 font-semibold">Kurban / Hizmet</th>
@@ -905,7 +916,7 @@ function SatislarContent() {
                   <th className="px-5 py-3 font-semibold text-right">İşlemler</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#EDF2EF]">
+              <tbody className="divide-y divide-line-soft">
                 {filteredSales.map((sale) => {
                   const shareLabel = getSaleShareLabel(sale);
                   const waHref = buildCustomerWhatsAppLink({
@@ -927,11 +938,11 @@ function SatislarContent() {
                   });
 
                   return (
-                    <tr key={sale.id} className={sale.sale_status !== "iptal" && !sale.animal_id ? "bg-amber-50/60 shadow-[inset_4px_0_0_#f59e0b]" : "hover:bg-[#F6F8F7]/60"}>
+                    <tr key={sale.id} className={sale.sale_status !== "iptal" && !sale.animal_id ? "bg-amber-50/60 shadow-[inset_4px_0_0_#f59e0b]" : "hover:bg-page/60"}>
                       <td className="px-5 py-3.5"><SaleCustomer sale={sale} /></td>
                       <td className="px-4 py-3.5"><SaleAnimal sale={sale} /></td>
                       <td className="px-4 py-3.5"><SaleSchedule sale={sale} /></td>
-                      <td className="px-4 py-3.5 text-right font-semibold text-[#111915] tabular-nums">
+                      <td className="px-4 py-3.5 text-right font-semibold text-ink tabular-nums">
                         {formatCurrency(sale.agreed_price)}
                       </td>
                       <td className="px-4 py-3.5 text-right font-semibold text-[#15803D] tabular-nums">
@@ -953,7 +964,7 @@ function SatislarContent() {
                           !sale.animal_id ? (
                             <Link
                               href={`/panel/hisse-atama?saleId=${encodeURIComponent(sale.id)}`}
-                              className="col-span-2 inline-flex items-center justify-center gap-1.5 rounded-lg bg-amber-600 px-2.5 py-1.5 text-xs font-semibold text-white transition-colors duration-150 hover:bg-amber-700"
+                              className="ui-press col-span-2 inline-flex items-center justify-center gap-1.5 rounded-lg bg-amber-600 px-2.5 py-1.5 text-xs font-semibold text-white transition-colors duration-150 hover:bg-amber-700"
                             >
                               <PieChart className="h-3.5 w-3.5" />
                               Hisse Ata
@@ -962,7 +973,7 @@ function SatislarContent() {
 
                           <Link
                             href={`/belge/${sale.id}`}
-                            className="inline-flex items-center justify-center gap-1 whitespace-nowrap rounded-lg bg-[#14532D] px-1.5 py-1.5 text-xs font-semibold text-white transition-colors duration-150 hover:bg-[#0F3F22]"
+                            className="ui-press inline-flex items-center justify-center gap-1 whitespace-nowrap rounded-lg bg-brand px-1.5 py-1.5 text-xs font-semibold text-white transition-colors duration-150 hover:bg-brand-hover"
                           >
                             <FileText className="h-3.5 w-3.5" />
                             PDF Belge
@@ -972,7 +983,7 @@ function SatislarContent() {
                             href={waHref}
                             target="_blank"
                             rel="noreferrer"
-                            className="inline-flex items-center justify-center gap-1 rounded-lg border border-[#BBF7D0] bg-[#ECFDF3] px-2.5 py-1.5 text-xs font-semibold text-[#14532D] hover:bg-[#DCFCE7]"
+                            className="ui-press inline-flex items-center justify-center gap-1 rounded-lg border border-[#BBF7D0] bg-[#ECFDF3] px-2.5 py-1.5 text-xs font-semibold text-brand hover:bg-[#DCFCE7]"
                           >
                             <MessageCircle className="h-3.5 w-3.5" />
                             WhatsApp
@@ -981,9 +992,9 @@ function SatislarContent() {
                           <button
                             type="button"
                             onClick={() => openEditSale(sale)}
-                            className="col-span-2 inline-flex items-center justify-center gap-1 rounded-lg border border-[#DCE3DF] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#111915] hover:bg-[#EDF2EF]"
+                            className="ui-press col-span-2 inline-flex items-center justify-center gap-1 rounded-lg border border-line bg-white px-2.5 py-1.5 text-xs font-semibold text-ink hover:bg-line-soft"
                           >
-                            <Edit3 className="h-3.5 w-3.5 text-[#14532D]" />
+                            <Edit3 className="h-3.5 w-3.5 text-brand" />
                             Düzenle
                           </button>
                         </div>
@@ -1001,13 +1012,13 @@ function SatislarContent() {
       {/* Yeni Satış Yap Modalı */}
       {createOpen ? (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
+          className="ui-backdrop fixed inset-0 z-50 flex items-end justify-center bg-black/45 p-0 sm:items-center sm:p-4"
           role="dialog"
           aria-modal="true"
         >
-          <div className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-[#DCE3DF] bg-white p-6 shadow-xl">
-            <div className="flex items-center justify-between border-b border-[#DCE3DF] pb-4">
-              <h2 className="text-lg font-extrabold text-[#111915]">
+          <div className="ui-sheet max-h-[94dvh] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-t-3xl border border-line bg-white p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-xl sm:max-h-[92dvh] sm:rounded-2xl sm:p-6">
+            <div className="flex items-center justify-between border-b border-line pb-4">
+              <h2 className="text-lg font-extrabold text-ink">
                 {createdSale
                   ? createdAppended
                     ? "Hisse Mevcut Kayda Eklendi"
@@ -1017,7 +1028,7 @@ function SatislarContent() {
               <button
                 type="button"
                 onClick={() => setCreateOpen(false)}
-                className="rounded-lg p-1.5 text-[#4E5D55] hover:bg-[#EDF2EF]"
+                className="ui-press rounded-lg p-1.5 text-ink-muted hover:bg-line-soft"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -1026,15 +1037,15 @@ function SatislarContent() {
             {createdSale ? (
               <div className="mt-5 space-y-5">
                 <div className="flex items-start gap-3 rounded-xl border border-[#BBF7D0] bg-[#ECFDF3] p-4">
-                  <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-[#14532D]" />
+                  <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-brand" />
                   <div className="text-sm">
-                    <div className="font-bold text-[#14532D]">
+                    <div className="font-bold text-brand">
                       {createdSale.sale_code}{" "}
                       {createdAppended
                         ? "kaydına eklendi"
                         : "belge numarasıyla kaydedildi"}
                     </div>
-                    <div className="mt-1 text-[#111915] tabular-nums">
+                    <div className="mt-1 text-ink tabular-nums">
                       {createdSale.customer.full_name} ·{" "}
                       {createdSale.animal
                         ? `${createdSale.animal.ear_tag_no} · ${DELIVERY_TYPE_LABELS[createdSale.delivery_type]}`
@@ -1052,7 +1063,7 @@ function SatislarContent() {
                   {!createdSale.animal && createdSale.sale_type === "hisse" ? (
                     <Link
                       href={`/panel/hisse-atama?saleId=${encodeURIComponent(createdSale.id)}`}
-                      className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-amber-600 px-4 py-3 text-sm font-semibold text-white hover:bg-amber-700"
+                      className="ui-press inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-amber-600 px-4 py-3 text-sm font-semibold text-white hover:bg-amber-700"
                     >
                       <PieChart className="h-4 w-4" />
                       Hisse Ata
@@ -1060,7 +1071,7 @@ function SatislarContent() {
                   ) : null}
                   <Link
                     href={`/belge/${createdSale.id}`}
-                    className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#14532D] px-4 py-3 text-sm font-semibold text-white hover:bg-[#0F3F22]"
+                    className="ui-press inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-brand px-4 py-3 text-sm font-semibold text-white hover:bg-brand-hover"
                   >
                     <FileText className="h-4 w-4" />
                     PDF Belgeyi Aç ve İndir
@@ -1086,7 +1097,7 @@ function SatislarContent() {
                     })}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl border border-[#14532D] bg-white px-4 py-3 text-sm font-semibold text-[#14532D] hover:bg-[#EDF2EF]"
+                    className="ui-press inline-flex flex-1 items-center justify-center gap-2 rounded-xl border border-brand bg-white px-4 py-3 text-sm font-semibold text-brand hover:bg-line-soft"
                   >
                     <MessageCircle className="h-4 w-4" />
                     WhatsApp&apos;tan Müşteriye Gönder
@@ -1153,14 +1164,14 @@ function SatislarContent() {
                         }}
                         className={`rounded-xl border p-3.5 text-left transition-colors duration-150 ${
                           checked
-                            ? "border-[#14532D] bg-[#ECFDF3]"
-                            : "border-[#DCE3DF] bg-white hover:bg-[#F6F8F7]"
+                            ? "border-brand bg-[#ECFDF3]"
+                            : "border-line bg-white hover:bg-page"
                         }`}
                       >
-                        <span className="block text-sm font-bold text-[#111915]">
+                        <span className="block text-sm font-bold text-ink">
                           {opt.title}
                         </span>
-                        <span className="mt-0.5 block text-xs leading-snug text-[#4E5D55]">
+                        <span className="mt-0.5 block text-xs leading-snug text-ink-muted">
                           {opt.desc}
                         </span>
                       </button>
@@ -1169,19 +1180,19 @@ function SatislarContent() {
                 </div>
 
                 {/* 1. Müşteri Seçimi */}
-                <div className="space-y-3 border-t border-[#EDF2EF] pt-4">
+                <div className="space-y-3 border-t border-line-soft pt-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-sm font-semibold text-[#111915]">
+                    <span className="text-sm font-semibold text-ink">
                       1. Müşteri Seçimi
                     </span>
-                    <div className="inline-flex rounded-lg bg-[#EDF2EF] p-0.5 text-xs">
+                    <div className="inline-flex rounded-lg bg-line-soft p-0.5 text-xs">
                       <button
                         type="button"
                         onClick={() => setCustomerMode("new")}
                         className={`rounded-md px-2.5 py-1 font-semibold ${
                           customerMode === "new"
-                            ? "bg-white text-[#111915]"
-                            : "text-[#4E5D55]"
+                            ? "bg-white text-ink"
+                            : "text-ink-muted"
                         }`}
                       >
                         Hızlı Yeni Müşteri
@@ -1191,8 +1202,8 @@ function SatislarContent() {
                         onClick={() => setCustomerMode("existing")}
                         className={`rounded-md px-2.5 py-1 font-semibold ${
                           customerMode === "existing"
-                            ? "bg-white text-[#111915]"
-                            : "text-[#4E5D55]"
+                            ? "bg-white text-ink"
+                            : "text-ink-muted"
                         }`}
                       >
                         Kayıtlı Müşteri
@@ -1209,7 +1220,7 @@ function SatislarContent() {
                           onChange={(e) =>
                             setSelectedCustomerId(e.target.value)
                           }
-                          className="w-full rounded-xl border border-[#C6D2CB] bg-white px-3 py-2.5 text-sm focus:border-[#14532D] focus:outline-none"
+                          className="w-full rounded-xl border border-[#C6D2CB] bg-white px-3 py-2.5 text-sm focus:border-brand focus:outline-none"
                         >
                           {eligibleExistingCustomers.map((c) => {
                             const kind = customerKindById.get(c.id) ?? "yok";
@@ -1229,7 +1240,7 @@ function SatislarContent() {
                             );
                           })}
                         </select>
-                        <p className="text-xs leading-relaxed text-[#4E5D55]">
+                        <p className="text-xs leading-relaxed text-ink-muted">
                           Listede bu satış türüne uygun müşteriler görünür;
                           hisse ve tam kurban müşterileri birbirine
                           karıştırılmaz.
@@ -1250,7 +1261,7 @@ function SatislarContent() {
                         value={newCustomerName}
                         onChange={(e) => setNewCustomerName(e.target.value)}
                         placeholder="Ad Soyad *"
-                        className="rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm focus:border-[#14532D] focus:outline-none"
+                        className="rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm focus:border-brand focus:outline-none"
                       />
                       <input
                         required
@@ -1258,9 +1269,9 @@ function SatislarContent() {
                         value={newCustomerPhone}
                         onChange={(e) => setNewCustomerPhone(e.target.value)}
                         placeholder="Telefon (05XX...) *"
-                        className="rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm tabular-nums focus:border-[#14532D] focus:outline-none"
+                        className="rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm tabular-nums focus:border-brand focus:outline-none"
                       />
-                      <p className="text-xs leading-relaxed text-[#4E5D55] sm:col-span-2">
+                      <p className="text-xs leading-relaxed text-ink-muted sm:col-span-2">
                         Müşteri kaydı yalnızca bu satış kaydedildiğinde
                         otomatik oluşturulur; ayrı müşteri ekleme ekranı yoktur.
                       </p>
@@ -1271,8 +1282,8 @@ function SatislarContent() {
                 {saleType === "hisse" ? (
                   <>
                     {/* 2. Hisse Tipi */}
-                    <div className="space-y-2.5 border-t border-[#EDF2EF] pt-4">
-                      <span className="text-sm font-semibold text-[#111915]">
+                    <div className="space-y-2.5 border-t border-line-soft pt-4">
+                      <span className="text-sm font-semibold text-ink">
                         2. Hisse Tipi
                       </span>
                       <div className="grid gap-2.5 sm:grid-cols-2">
@@ -1291,14 +1302,14 @@ function SatislarContent() {
                               }}
                               className={`rounded-xl border p-3.5 text-left transition-colors duration-150 ${
                                 checked
-                                  ? "border-[#14532D] bg-[#ECFDF3]"
-                                  : "border-[#DCE3DF] bg-white hover:bg-[#F6F8F7]"
+                                  ? "border-brand bg-[#ECFDF3]"
+                                  : "border-line bg-white hover:bg-page"
                               }`}
                             >
-                              <span className="block text-base font-extrabold text-[#111915] tabular-nums">
+                              <span className="block text-base font-extrabold text-ink tabular-nums">
                                 {formatCurrency(tier.price)}
                               </span>
-                              <span className="mt-0.5 block text-xs text-[#4E5D55]">
+                              <span className="mt-0.5 block text-xs text-ink-muted">
                                 Tek hisse bedeli
                               </span>
                             </button>
@@ -1308,8 +1319,8 @@ function SatislarContent() {
                     </div>
 
                     {/* 3. Hisse Adedi */}
-                    <div className="space-y-2.5 border-t border-[#EDF2EF] pt-4">
-                      <label className="block text-sm font-semibold text-[#111915]">
+                    <div className="space-y-2.5 border-t border-line-soft pt-4">
+                      <label className="block text-sm font-semibold text-ink">
                         3. Hisse Adedi
                       </label>
                       <div className="flex flex-wrap items-center gap-3">
@@ -1328,7 +1339,7 @@ function SatislarContent() {
                                 : ""
                             );
                           }}
-                          className="w-28 rounded-xl border border-[#C6D2CB] bg-white px-3 py-2 text-sm tabular-nums focus:border-[#14532D] focus:outline-none"
+                          className="w-28 rounded-xl border border-[#C6D2CB] bg-white px-3 py-2 text-sm tabular-nums focus:border-brand focus:outline-none"
                         >
                           {[1, 2, 3, 4, 5, 6, 7].map((n) => (
                             <option key={n} value={n}>
@@ -1337,19 +1348,19 @@ function SatislarContent() {
                           ))}
                         </select>
                         {shareTierPrice ? (
-                          <span className="text-sm text-[#4E5D55] tabular-nums">
+                          <span className="text-sm text-ink-muted tabular-nums">
                             {hisseCountNumber} × {formatCurrency(shareTierPrice)} ={" "}
-                            <strong className="text-[#111915]">
+                            <strong className="text-ink">
                               {formatCurrency(hisseDefaultTotal)}
                             </strong>
                           </span>
                         ) : (
-                          <span className="text-sm text-[#4E5D55]">
+                          <span className="text-sm text-ink-muted">
                             Önce hisse tipini seçin
                           </span>
                         )}
                       </div>
-                      <p className="rounded-xl border border-[#DCE3DF] bg-[#F6F8F7] px-3.5 py-2.5 text-xs leading-relaxed text-[#4E5D55]">
+                      <p className="rounded-xl border border-line bg-page px-3.5 py-2.5 text-xs leading-relaxed text-ink-muted">
                         Hayvan şimdi seçilmez. Hisse dağıtımı hayvanların
                         kilosuna göre bayrama yakın yapılır; birden fazla hisse
                         alan müşterinin hisseleri aynı hayvana atanır. Aynı
@@ -1363,8 +1374,8 @@ function SatislarContent() {
                 ) : (
                   <>
                     {/* 2. Kesim ve Teslim Hizmet Şekli */}
-                    <div className="space-y-2.5 border-t border-[#EDF2EF] pt-4">
-                      <span className="text-sm font-semibold text-[#111915]">
+                    <div className="space-y-2.5 border-t border-line-soft pt-4">
+                      <span className="text-sm font-semibold text-ink">
                         2. Kesim ve Teslim Şekli
                       </span>
 
@@ -1376,8 +1387,8 @@ function SatislarContent() {
                               key={opt}
                               className={`flex cursor-pointer flex-col rounded-xl border p-3 transition-colors duration-150 ${
                                 checked
-                                  ? "border-[#14532D] bg-[#ECFDF3]"
-                                  : "border-[#DCE3DF] bg-white hover:bg-[#F6F8F7]"
+                                  ? "border-brand bg-[#ECFDF3]"
+                                  : "border-line bg-white hover:bg-page"
                               }`}
                             >
                               <div className="flex items-center gap-2">
@@ -1387,13 +1398,13 @@ function SatislarContent() {
                                   value={opt}
                                   checked={checked}
                                   onChange={() => setDeliveryType(opt)}
-                                  className="h-4 w-4 accent-[#14532D]"
+                                  className="h-4 w-4 accent-brand"
                                 />
-                                <span className="text-xs font-bold text-[#111915]">
+                                <span className="text-xs font-bold text-ink">
                                   {DELIVERY_TYPE_SHORT[opt]}
                                 </span>
                               </div>
-                              <span className="mt-1.5 text-[11px] leading-snug text-[#4E5D55]">
+                              <span className="mt-1.5 text-[11px] leading-snug text-ink-muted">
                                 {DELIVERY_TYPE_DESCRIPTIONS[opt]}
                               </span>
                             </label>
@@ -1403,9 +1414,9 @@ function SatislarContent() {
 
                       {deliveryType === "canli_teslim" ? (
                         <div>
-                          <label className="block text-sm font-medium text-[#111915]">
+                          <label className="block text-sm font-medium text-ink">
                             Teslimat Adresi{" "}
-                            <span className="font-normal text-[#4E5D55]">
+                            <span className="font-normal text-ink-muted">
                               (canlı teslim için)
                             </span>
                           </label>
@@ -1414,15 +1425,15 @@ function SatislarContent() {
                             value={deliveryAddress}
                             onChange={(e) => setDeliveryAddress(e.target.value)}
                             placeholder="Hayvanın götürüleceği adres"
-                            className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm focus:border-[#14532D] focus:outline-none"
+                            className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm focus:border-brand focus:outline-none"
                           />
                         </div>
                       ) : null}
                     </div>
 
                     {/* 3. Kurbanlık Seçimi */}
-                    <div className="space-y-3 border-t border-[#EDF2EF] pt-4">
-                      <label className="block text-sm font-semibold text-[#111915]">
+                    <div className="space-y-3 border-t border-line-soft pt-4">
+                      <label className="block text-sm font-semibold text-ink">
                         3. Kurbanlık Seçimi (Satışa açık tam kurbanlar)
                       </label>
                       <select
@@ -1444,7 +1455,7 @@ function SatislarContent() {
                               : ""
                           );
                         }}
-                        className="w-full rounded-xl border border-[#C6D2CB] bg-white px-3 py-2.5 text-sm focus:border-[#14532D] focus:outline-none"
+                        className="w-full rounded-xl border border-[#C6D2CB] bg-white px-3 py-2.5 text-sm focus:border-brand focus:outline-none"
                       >
                         <option value="">
                           {openAnimals.length === 0
@@ -1461,8 +1472,8 @@ function SatislarContent() {
                       </select>
 
                       {selectedAnimal ? (
-                        <div className="flex flex-col gap-3.5 rounded-xl border border-[#DCE3DF] bg-[#F6F8F7] p-3.5 sm:flex-row sm:items-center">
-                          <div className="shrink-0 overflow-hidden rounded-lg border border-[#C6D2CB] bg-[#EDF2EF] sm:w-40">
+                        <div className="flex flex-col gap-3.5 rounded-xl border border-line bg-page p-3.5 sm:flex-row sm:items-center">
+                          <div className="shrink-0 overflow-hidden rounded-lg border border-[#C6D2CB] bg-line-soft sm:w-40">
                             {selectedAnimal.photo_url ? (
                               // eslint-disable-next-line @next/next/no-img-element
                               <img
@@ -1471,7 +1482,7 @@ function SatislarContent() {
                                 className="aspect-[4/3] w-full object-cover"
                               />
                             ) : (
-                              <div className="flex aspect-[4/3] items-center justify-center text-xs text-[#4E5D55]">
+                              <div className="flex aspect-[4/3] items-center justify-center text-xs text-ink-muted">
                                 Fotoğraf yok
                               </div>
                             )}
@@ -1479,15 +1490,15 @@ function SatislarContent() {
 
                           <div className="min-w-0 flex-1 space-y-1.5 text-sm">
                             <div className="flex flex-wrap items-baseline justify-between gap-2">
-                              <div className="font-extrabold text-[#111915] tabular-nums">
+                              <div className="font-extrabold text-ink tabular-nums">
                                 {selectedAnimal.ear_tag_no}
                               </div>
-                              <div className="font-bold text-[#14532D] tabular-nums">
+                              <div className="font-bold text-brand tabular-nums">
                                 {formatCurrency(selectedAnimal.share_price)}
                               </div>
                             </div>
 
-                            <div className="text-xs text-[#4E5D55]">
+                            <div className="text-xs text-ink-muted">
                               {SPECIES_LABELS[selectedAnimal.species]} ·{" "}
                               {selectedAnimal.breed}
                               {selectedAnimal.pen_no
@@ -1495,10 +1506,10 @@ function SatislarContent() {
                                 : ""}
                             </div>
 
-                            <div className="border-t border-[#DCE3DF] pt-2 text-xs tabular-nums">
+                            <div className="border-t border-line pt-2 text-xs tabular-nums">
                               <div>
-                                <span className="text-[#4E5D55]">Canlı ağırlık </span>
-                                <strong className="text-[#111915]">
+                                <span className="text-ink-muted">Canlı ağırlık </span>
+                                <strong className="text-ink">
                                   {selectedAnimal.live_weight_kg
                                     ? `${selectedAnimal.live_weight_kg} kg`
                                     : "-"}
@@ -1529,13 +1540,13 @@ function SatislarContent() {
                             <>
                               <div className="grid gap-3 sm:grid-cols-2">
                                 <div>
-                                  <label className="block font-semibold text-[#111915]">
+                                  <label className="block font-semibold text-ink">
                                     Kesim Günü
                                   </label>
                                   <select
                                     value={slaughterDay || String(selectedAnimal.slaughter_day)}
                                     onChange={(e) => setSlaughterDay(e.target.value)}
-                                    className="mt-1 w-full rounded-lg border border-amber-300 bg-white px-3 py-2 text-sm focus:border-[#14532D] focus:outline-none"
+                                    className="mt-1 w-full rounded-lg border border-amber-300 bg-white px-3 py-2 text-sm focus:border-brand focus:outline-none"
                                   >
                                     {[1, 2, 3, 4].map((day) => (
                                       <option key={day} value={day}>
@@ -1545,7 +1556,7 @@ function SatislarContent() {
                                   </select>
                                 </div>
                                 <div>
-                                  <label className="block font-semibold text-[#111915]">
+                                  <label className="block font-semibold text-ink">
                                     Kesim Sıra No
                                   </label>
                                   <input
@@ -1556,15 +1567,15 @@ function SatislarContent() {
                                       setSlaughterOrderNo(e.target.value.replace(/\D/g, ""))
                                     }
                                     placeholder={`Otomatik: ${nextSlaughterOrderNo ?? 1}`}
-                                    className="mt-1 w-full rounded-lg border border-amber-300 bg-white px-3 py-2 text-sm tabular-nums focus:border-[#14532D] focus:outline-none"
+                                    className="mt-1 w-full rounded-lg border border-amber-300 bg-white px-3 py-2 text-sm tabular-nums focus:border-brand focus:outline-none"
                                   />
                                 </div>
                               </div>
                               <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white/80 px-3 py-2">
-                                <span className="font-semibold text-[#111915]">
+                                <span className="font-semibold text-ink">
                                   Bayram {effectiveSlaughterDay}. Gün · Sıra #{effectiveSlaughterOrderNo ?? "-"}
                                 </span>
-                                <span className="font-semibold text-[#14532D]">
+                                <span className="font-semibold text-brand">
                                   {estimatedTimePreview}
                                 </span>
                               </div>
@@ -1578,10 +1589,10 @@ function SatislarContent() {
                 )}
 
                 {/* Tutar ve satış anında alınan başlangıç kaporası */}
-                <div className="space-y-3 border-t border-[#EDF2EF] pt-4">
+                <div className="space-y-3 border-t border-line-soft pt-4">
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div>
-                      <label className="block text-sm font-medium text-[#111915]">
+                      <label className="block text-sm font-medium text-ink">
                         Anlaşılan Tutar (₺) *
                       </label>
                       <PriceInput
@@ -1593,26 +1604,26 @@ function SatislarContent() {
                             ? formatPriceInput(effectiveAgreedPrice)
                             : "0"
                         }
-                        className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm tabular-nums focus:border-[#14532D] focus:outline-none"
+                        className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm tabular-nums focus:border-brand focus:outline-none"
                       />
                     </div>
 
                     <div>
-                      <label className="block text-sm font-medium text-[#111915]">
+                      <label className="block text-sm font-medium text-ink">
                         Satış Anında Verilen Kapora (₺)
                       </label>
                       <PriceInput
                         value={depositAmount}
                         onChange={setDepositAmount}
                         placeholder="0"
-                        className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm tabular-nums focus:border-[#14532D] focus:outline-none"
+                        className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm tabular-nums focus:border-brand focus:outline-none"
                       />
                     </div>
                   </div>
 
                   {parsePriceInput(depositAmount) > 0 ? (
                     <div>
-                      <label className="block text-sm font-medium text-[#111915]">
+                      <label className="block text-sm font-medium text-ink">
                         Kapora Ödeme Yöntemi
                       </label>
                       <select
@@ -1620,7 +1631,7 @@ function SatislarContent() {
                         onChange={(e) =>
                           setPaymentMethod(e.target.value as PaymentMethod)
                         }
-                        className="mt-1 w-full rounded-xl border border-[#C6D2CB] bg-white px-3 py-2 text-sm focus:border-[#14532D] focus:outline-none"
+                        className="mt-1 w-full rounded-xl border border-[#C6D2CB] bg-white px-3 py-2 text-sm focus:border-brand focus:outline-none"
                       >
                         <option value="nakit">Nakit</option>
                         <option value="iban_havale">IBAN / Havale</option>
@@ -1629,8 +1640,8 @@ function SatislarContent() {
                     </div>
                   ) : null}
 
-                  <div className="flex items-center justify-between gap-3 rounded-xl bg-[#F6F8F7] px-3.5 py-2.5 text-sm tabular-nums">
-                    <span className="text-[#4E5D55]">Kapora sonrası kalan:</span>
+                  <div className="flex items-center justify-between gap-3 rounded-xl bg-page px-3.5 py-2.5 text-sm tabular-nums">
+                    <span className="text-ink-muted">Kapora sonrası kalan:</span>
                     <strong className="font-extrabold text-[#B91C1C]">
                       {formatCurrency(
                         Math.max(
@@ -1643,7 +1654,7 @@ function SatislarContent() {
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-[#111915]">
+                  <label className="block text-sm font-medium text-ink">
                     Satış Notu
                   </label>
                   <input
@@ -1651,7 +1662,7 @@ function SatislarContent() {
                     value={saleNotes}
                     onChange={(e) => setSaleNotes(e.target.value)}
                     placeholder="Örn. Kişisel teslim notu"
-                    className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm focus:border-[#14532D] focus:outline-none"
+                    className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm focus:border-brand focus:outline-none"
                   />
                 </div>
 
@@ -1661,11 +1672,11 @@ function SatislarContent() {
                   onChange={setCustomerSignature}
                 />
 
-                <div className="flex justify-end gap-2.5 border-t border-[#DCE3DF] pt-4">
+                <div className="flex justify-end gap-2.5 border-t border-line pt-4">
                   <button
                     type="button"
                     onClick={() => setCreateOpen(false)}
-                    className="rounded-xl border border-[#DCE3DF] px-4 py-2 text-sm font-semibold text-[#4E5D55] hover:bg-[#EDF2EF]"
+                    className="ui-press rounded-xl border border-line px-4 py-2 text-sm font-semibold text-ink-muted hover:bg-line-soft"
                   >
                     Vazgeç
                   </button>
@@ -1675,7 +1686,7 @@ function SatislarContent() {
                       savingSale ||
                       (saleType === "tam" ? !selectedAnimal : !shareTierPrice)
                     }
-                    className="rounded-xl bg-[#14532D] px-5 py-2 text-sm font-semibold text-white transition-colors duration-150 hover:bg-[#0F3F22] disabled:opacity-60"
+                    className="ui-press rounded-xl bg-brand px-5 py-2 text-sm font-semibold text-white transition-colors duration-150 hover:bg-brand-hover disabled:opacity-60"
                   >
                     {savingSale
                       ? "Kaydediliyor..."
@@ -1691,33 +1702,33 @@ function SatislarContent() {
       {/* Satış Düzenle Modalı */}
       {edit && editSale ? (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
+          className="ui-backdrop fixed inset-0 z-50 flex items-end justify-center bg-black/45 p-0 sm:items-center sm:p-4"
           role="dialog"
           aria-modal="true"
         >
-          <div className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-[#DCE3DF] bg-white shadow-xl">
+          <div className="ui-sheet max-h-[94dvh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-t-3xl border border-line bg-white pb-[env(safe-area-inset-bottom)] shadow-xl sm:max-h-[92dvh] sm:rounded-2xl">
             {/* Başlık */}
-            <div className="flex items-start justify-between gap-3 border-b border-[#DCE3DF] px-6 py-4">
+            <div className="flex items-start justify-between gap-3 border-b border-line px-6 py-4">
               <div className="flex min-w-0 items-start gap-2">
                 {edit.view !== "secim" ? (
                   <button
                     type="button"
                     onClick={() => setEditView("secim")}
                     aria-label="Geri"
-                    className="-ml-2 mt-0.5 rounded-lg p-1 text-[#4E5D55] hover:bg-[#EDF2EF]"
+                    className="ui-press -ml-2 mt-0.5 rounded-lg p-1 text-ink-muted hover:bg-line-soft"
                   >
                     <ChevronLeft className="h-5 w-5" />
                   </button>
                 ) : null}
                 <div className="min-w-0">
-                  <h2 className="text-lg font-extrabold text-[#111915]">
+                  <h2 className="text-lg font-extrabold text-ink">
                     {edit.view === "musteri"
                       ? "Müşteri Bilgilerini Güncelle"
                       : edit.view === "kesim"
                         ? "Kesim Bilgilerini Güncelle"
                         : "Satışı Düzenle"}
                   </h2>
-                  <p className="truncate text-xs text-[#4E5D55] tabular-nums">
+                  <p className="truncate text-xs text-ink-muted tabular-nums">
                     {editSale.sale_code} · {editSale.customer.full_name} ·{" "}
                     {editSale.animal
                       ? `Küpe ${editSale.animal.ear_tag_no}`
@@ -1729,7 +1740,7 @@ function SatislarContent() {
                 type="button"
                 onClick={() => setEdit(null)}
                 aria-label="Kapat"
-                className="rounded-lg p-1.5 text-[#4E5D55] hover:bg-[#EDF2EF]"
+                className="ui-press rounded-lg p-1.5 text-ink-muted hover:bg-line-soft"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -1738,7 +1749,7 @@ function SatislarContent() {
             {/* 1) Bölüm seçimi */}
             {edit.view === "secim" ? (
               <div className="space-y-5 px-6 py-5">
-                <p className="text-sm text-[#4E5D55]">
+                <p className="text-sm text-ink-muted">
                   Neyi güncellemek istiyorsunuz?
                 </p>
 
@@ -1746,47 +1757,47 @@ function SatislarContent() {
                   <button
                     type="button"
                     onClick={() => setEditView("musteri")}
-                    className="group flex items-center gap-4 rounded-xl border border-[#DCE3DF] bg-white p-4 text-left transition-colors duration-150 hover:border-[#14532D] hover:bg-[#F6F8F7]"
+                    className="ui-press group flex items-center gap-4 rounded-xl border border-line bg-white p-4 text-left transition-colors duration-150 hover:border-brand hover:bg-page"
                   >
-                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#ECFDF3] text-[#14532D]">
+                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#ECFDF3] text-brand">
                       <UserRound className="h-5 w-5" />
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block text-sm font-bold text-[#111915]">
+                      <span className="block text-sm font-bold text-ink">
                         Müşteri Bilgilerini Güncelle
                       </span>
-                      <span className="mt-0.5 block text-xs leading-snug text-[#4E5D55]">
+                      <span className="mt-0.5 block text-xs leading-snug text-ink-muted">
                         Ad soyad, telefon ve not. Müşteriler sayfasında ve bu
                         müşterinin tüm belgelerinde güncellenir.
                       </span>
                     </span>
-                    <ChevronRight className="h-4 w-4 shrink-0 text-[#4E5D55] transition-transform duration-150 group-hover:translate-x-0.5" />
+                    <ChevronRight className="h-4 w-4 shrink-0 text-ink-muted transition-transform duration-150 group-hover:translate-x-0.5" />
                   </button>
 
                   <button
                     type="button"
                     onClick={() => setEditView("kesim")}
-                    className="group flex items-center gap-4 rounded-xl border border-[#DCE3DF] bg-white p-4 text-left transition-colors duration-150 hover:border-[#14532D] hover:bg-[#F6F8F7]"
+                    className="ui-press group flex items-center gap-4 rounded-xl border border-line bg-white p-4 text-left transition-colors duration-150 hover:border-brand hover:bg-page"
                   >
-                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#ECFDF3] text-[#14532D]">
+                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#ECFDF3] text-brand">
                       <CalendarClock className="h-5 w-5" />
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block text-sm font-bold text-[#111915]">
+                      <span className="block text-sm font-bold text-ink">
                         Kesim Bilgilerini Güncelle
                       </span>
-                      <span className="mt-0.5 block text-xs leading-snug text-[#4E5D55]">
+                      <span className="mt-0.5 block text-xs leading-snug text-ink-muted">
                         Kesim günü, sıra no, saat, teslim şekli, hisse ve tutar.
                         Anasayfa, kesim sırası ve belgelere otomatik yansır.
                       </span>
                     </span>
-                    <ChevronRight className="h-4 w-4 shrink-0 text-[#4E5D55] transition-transform duration-150 group-hover:translate-x-0.5" />
+                    <ChevronRight className="h-4 w-4 shrink-0 text-ink-muted transition-transform duration-150 group-hover:translate-x-0.5" />
                   </button>
                 </div>
 
                 {/* Kayıt işlemleri */}
-                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#EDF2EF] pt-4">
-                  <span className="text-xs font-semibold text-[#4E5D55]">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line-soft pt-4">
+                  <span className="text-xs font-semibold text-ink-muted">
                     Kayıt işlemleri
                   </span>
                   <div className="flex flex-wrap gap-2">
@@ -1794,7 +1805,7 @@ function SatislarContent() {
                       <button
                         type="button"
                         onClick={() => handleCancelSale(editSale)}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-[#DCE3DF] px-3 py-1.5 text-xs font-semibold text-[#4E5D55] hover:bg-[#F6F8F7]"
+                        className="ui-press inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 text-xs font-semibold text-ink-muted hover:bg-page"
                       >
                         <Archive className="h-3.5 w-3.5" />
                         İptal Et / Arşivle
@@ -1803,7 +1814,7 @@ function SatislarContent() {
                     <button
                       type="button"
                       onClick={() => handleDeleteSale(editSale)}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50"
+                      className="ui-press inline-flex items-center gap-1.5 rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                       Satışı Sil
@@ -1823,7 +1834,7 @@ function SatislarContent() {
                 ) : null}
 
                 <div>
-                  <label className="block text-sm font-medium text-[#111915]">
+                  <label className="block text-sm font-medium text-ink">
                     Ad Soyad
                   </label>
                   <input
@@ -1831,12 +1842,12 @@ function SatislarContent() {
                     type="text"
                     value={edit.customer.full_name ?? editSale.customer.full_name}
                     onChange={(e) => updateCustomerField("full_name", e.target.value)}
-                    className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm focus:border-[#14532D] focus:outline-none"
+                    className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm focus:border-brand focus:outline-none"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-[#111915]">
+                  <label className="block text-sm font-medium text-ink">
                     Telefon
                   </label>
                   <input
@@ -1845,15 +1856,15 @@ function SatislarContent() {
                     value={edit.customer.phone ?? editSale.customer.phone}
                     onChange={(e) => updateCustomerField("phone", e.target.value)}
                     placeholder="05XX XXX XX XX"
-                    className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm tabular-nums focus:border-[#14532D] focus:outline-none"
+                    className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm tabular-nums focus:border-brand focus:outline-none"
                   />
                 </div>
 
                 {editSale.delivery_type === "canli_teslim" ? (
                   <div>
-                    <label className="block text-sm font-medium text-[#111915]">
+                    <label className="block text-sm font-medium text-ink">
                       Teslimat Adresi{" "}
-                      <span className="font-normal text-[#4E5D55]">
+                      <span className="font-normal text-ink-muted">
                         (canlı teslim için)
                       </span>
                     </label>
@@ -1862,20 +1873,20 @@ function SatislarContent() {
                       value={edit.customer.address ?? editSale.customer.address ?? ""}
                       onChange={(e) => updateCustomerField("address", e.target.value)}
                       placeholder="Hayvanın götürüleceği adres"
-                      className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm focus:border-[#14532D] focus:outline-none"
+                      className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm focus:border-brand focus:outline-none"
                     />
                   </div>
                 ) : null}
 
                 <div>
-                  <label className="block text-sm font-medium text-[#111915]">
+                  <label className="block text-sm font-medium text-ink">
                     Müşteri Notu
                   </label>
                   <textarea
                     rows={2}
                     value={edit.customer.notes ?? editSale.customer.notes ?? ""}
                     onChange={(e) => updateCustomerField("notes", e.target.value)}
-                    className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm focus:border-[#14532D] focus:outline-none"
+                    className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm focus:border-brand focus:outline-none"
                   />
                 </div>
 
@@ -1885,25 +1896,25 @@ function SatislarContent() {
                       s.customer_id === editSale.customer_id && s.id !== editSale.id
                   ).length;
                   return otherCount > 0 ? (
-                    <p className="rounded-xl bg-[#F6F8F7] px-3.5 py-2.5 text-xs text-[#4E5D55]">
+                    <p className="rounded-xl bg-page px-3.5 py-2.5 text-xs text-ink-muted">
                       Bu müşterinin {otherCount} satışı daha var; değişiklik
                       hepsinde görünecek.
                     </p>
                   ) : null;
                 })()}
 
-                <div className="flex justify-end gap-2.5 border-t border-[#DCE3DF] pt-4">
+                <div className="flex justify-end gap-2.5 border-t border-line pt-4">
                   <button
                     type="button"
                     onClick={() => setEditView("secim")}
-                    className="rounded-xl border border-[#DCE3DF] px-4 py-2 text-sm font-semibold text-[#4E5D55] hover:bg-[#EDF2EF]"
+                    className="ui-press rounded-xl border border-line px-4 py-2 text-sm font-semibold text-ink-muted hover:bg-line-soft"
                   >
                     Geri
                   </button>
                   <button
                     type="submit"
                     disabled={savingEdit}
-                    className="rounded-xl bg-[#14532D] px-5 py-2 text-sm font-semibold text-white transition-colors duration-150 hover:bg-[#0F3F22] disabled:opacity-60"
+                    className="ui-press rounded-xl bg-brand px-5 py-2 text-sm font-semibold text-white transition-colors duration-150 hover:bg-brand-hover disabled:opacity-60"
                   >
                     {savingEdit ? "Kaydediliyor..." : "Müşteriyi Güncelle"}
                   </button>
@@ -1928,13 +1939,13 @@ function SatislarContent() {
                   </p>
                 ) : (
                 <section className="space-y-3">
-                  <h3 className="text-xs font-bold uppercase tracking-wide text-[#4E5D55]">
+                  <h3 className="text-xs font-bold uppercase tracking-wide text-ink-muted">
                     Kesim Sırası
                   </h3>
 
                   {editSale.animal.sale_mode === "tekil" ? (
                     <div>
-                      <label className="block text-sm font-medium text-[#111915]">
+                      <label className="block text-sm font-medium text-ink">
                         Kesim ve Teslim Şekli
                       </label>
                       <select
@@ -1945,7 +1956,7 @@ function SatislarContent() {
                             e.target.value as DeliveryType
                           )
                         }
-                        className="mt-1 w-full rounded-xl border border-[#C6D2CB] bg-white px-3 py-2 text-sm focus:border-[#14532D] focus:outline-none"
+                        className="mt-1 w-full rounded-xl border border-[#C6D2CB] bg-white px-3 py-2 text-sm focus:border-brand focus:outline-none"
                       >
                         {DELIVERY_OPTIONS.map((opt) => (
                           <option key={opt} value={opt}>
@@ -1960,7 +1971,7 @@ function SatislarContent() {
                     <>
                       <div className="grid gap-4 sm:grid-cols-2">
                         <div>
-                          <label className="block text-sm font-medium text-[#111915]">
+                          <label className="block text-sm font-medium text-ink">
                             Kesim Günü
                           </label>
                           <select
@@ -1968,7 +1979,7 @@ function SatislarContent() {
                             onChange={(e) =>
                               updateSlaughterField("slaughter_day", e.target.value)
                             }
-                            className="mt-1 w-full rounded-xl border border-[#C6D2CB] bg-white px-3 py-2 text-sm focus:border-[#14532D] focus:outline-none"
+                            className="mt-1 w-full rounded-xl border border-[#C6D2CB] bg-white px-3 py-2 text-sm focus:border-brand focus:outline-none"
                           >
                             {SLAUGHTER_DAYS.map((d) => (
                               <option key={d} value={String(d)}>
@@ -1978,7 +1989,7 @@ function SatislarContent() {
                           </select>
                         </div>
                         <div>
-                          <label className="block text-sm font-medium text-[#111915]">
+                          <label className="block text-sm font-medium text-ink">
                             Sıra No
                           </label>
                           <input
@@ -1989,15 +2000,15 @@ function SatislarContent() {
                               updateSlaughterField("slaughter_order_no", e.target.value)
                             }
                             placeholder="Otomatik"
-                            className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm tabular-nums focus:border-[#14532D] focus:outline-none"
+                            className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm tabular-nums focus:border-brand focus:outline-none"
                           />
                         </div>
                       </div>
 
                       <div>
-                        <label className="block text-sm font-medium text-[#111915]">
+                        <label className="block text-sm font-medium text-ink">
                           Özel Kesim Saati{" "}
-                          <span className="font-normal text-[#4E5D55]">
+                          <span className="font-normal text-ink-muted">
                             (isteğe bağlı)
                           </span>
                         </label>
@@ -2011,7 +2022,7 @@ function SatislarContent() {
                             )
                           }
                           placeholder="Boş bırakılırsa sıraya göre otomatik hesaplanır"
-                          className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm focus:border-[#14532D] focus:outline-none"
+                          className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm focus:border-brand focus:outline-none"
                         />
                       </div>
 
@@ -2028,18 +2039,18 @@ function SatislarContent() {
                     </>
                   ) : null}
 
-                  <div className="flex items-center justify-between gap-2 rounded-xl border border-[#DCE3DF] bg-[#F6F8F7] px-3.5 py-2.5 text-xs tabular-nums">
-                    <span className="inline-flex items-center gap-1.5 text-[#4E5D55]">
-                      <Clock className="h-3.5 w-3.5 text-[#14532D]" />
+                  <div className="flex items-center justify-between gap-2 rounded-xl border border-line bg-page px-3.5 py-2.5 text-xs tabular-nums">
+                    <span className="inline-flex items-center gap-1.5 text-ink-muted">
+                      <Clock className="h-3.5 w-3.5 text-brand" />
                       Belgede görünecek saat
                     </span>
-                    <strong className="text-right font-bold text-[#14532D]">
+                    <strong className="text-right font-bold text-brand">
                       {slaughterView.previewTime}
                     </strong>
                   </div>
 
                   {editSale.animal.sale_mode === "hisseli" ? (
-                    <p className="text-xs text-[#4E5D55]">
+                    <p className="text-xs text-ink-muted">
                       Bu kurban hisseli: kesim günü ve sırası, bu kurbandaki tüm
                       hissedarların belgesinde değişir.
                     </p>
@@ -2048,13 +2059,13 @@ function SatislarContent() {
                 )}
 
                 {/* Hisse ve tutar */}
-                <section className="space-y-3 border-t border-[#EDF2EF] pt-4">
-                  <h3 className="text-xs font-bold uppercase tracking-wide text-[#4E5D55]">
+                <section className="space-y-3 border-t border-line-soft pt-4">
+                  <h3 className="text-xs font-bold uppercase tracking-wide text-ink-muted">
                     {editSale.sale_type === "hisse" ? "Hisse ve Tutar" : "Satış Tutarı"}
                   </h3>
                   <div className="grid gap-4 sm:grid-cols-2">
                     {editSale.sale_type === "hisse" && <div>
-                      <label className="block text-sm font-medium text-[#111915]">
+                      <label className="block text-sm font-medium text-ink">
                         Hisse Adedi
                       </label>
                       <input
@@ -2070,16 +2081,16 @@ function SatislarContent() {
                         onChange={(e) =>
                           updateSlaughterField("share_count", e.target.value)
                         }
-                        className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm tabular-nums disabled:bg-[#F6F8F7] disabled:text-[#4E5D55] focus:border-[#14532D] focus:outline-none"
+                        className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm tabular-nums disabled:bg-page disabled:text-ink-muted focus:border-brand focus:outline-none"
                       />
-                      <p className="mt-1 text-xs text-[#4E5D55]">
+                      <p className="mt-1 text-xs text-ink-muted">
                         {editSale.animal?.sale_mode === "tekil"
                           ? "Tam kurban"
                           : `En fazla ${editMaxShares} hisse`}
                       </p>
                     </div>}
                     <div>
-                      <label className="block text-sm font-medium text-[#111915]">
+                      <label className="block text-sm font-medium text-ink">
                         Anlaşılan Tutar (₺)
                       </label>
                       <PriceInput
@@ -2087,19 +2098,19 @@ function SatislarContent() {
                         onChange={(value) =>
                           updateSlaughterField("agreed_price", value)
                         }
-                        className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm tabular-nums focus:border-[#14532D] focus:outline-none"
+                        className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm tabular-nums focus:border-brand focus:outline-none"
                       />
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#F6F8F7] px-4 py-3 text-sm tabular-nums">
-                    <span className="text-[#4E5D55]">
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-page px-4 py-3 text-sm tabular-nums">
+                    <span className="text-ink-muted">
                       Ödenen:{" "}
                       <strong className="text-[#15803D]">
                         {formatCurrency(editSale.paid_amount)}
                       </strong>
                     </span>
-                    <span className="text-[#4E5D55]">
+                    <span className="text-ink-muted">
                       Kalan:{" "}
                       <strong className="text-[#B91C1C]">
                         {formatCurrency(slaughterView.remaining)}
@@ -2108,7 +2119,7 @@ function SatislarContent() {
                   </div>
 
                   <div>
-                    <label className="block text-sm font-medium text-[#111915]">
+                    <label className="block text-sm font-medium text-ink">
                       Satış Notu
                     </label>
                     <input
@@ -2117,23 +2128,23 @@ function SatislarContent() {
                       onChange={(e) =>
                         updateSlaughterField("sale_notes", e.target.value)
                       }
-                      className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm focus:border-[#14532D] focus:outline-none"
+                      className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm focus:border-brand focus:outline-none"
                     />
                   </div>
                 </section>
 
-                <div className="flex justify-end gap-2.5 border-t border-[#DCE3DF] pt-4">
+                <div className="flex justify-end gap-2.5 border-t border-line pt-4">
                   <button
                     type="button"
                     onClick={() => setEditView("secim")}
-                    className="rounded-xl border border-[#DCE3DF] px-4 py-2 text-sm font-semibold text-[#4E5D55] hover:bg-[#EDF2EF]"
+                    className="ui-press rounded-xl border border-line px-4 py-2 text-sm font-semibold text-ink-muted hover:bg-line-soft"
                   >
                     Geri
                   </button>
                   <button
                     type="submit"
                     disabled={savingEdit}
-                    className="rounded-xl bg-[#14532D] px-5 py-2 text-sm font-semibold text-white transition-colors duration-150 hover:bg-[#0F3F22] disabled:opacity-60"
+                    className="ui-press rounded-xl bg-brand px-5 py-2 text-sm font-semibold text-white transition-colors duration-150 hover:bg-brand-hover disabled:opacity-60"
                   >
                     {savingEdit ? "Kaydediliyor..." : "Kesim Bilgilerini Kaydet"}
                   </button>
@@ -2152,9 +2163,7 @@ export default function SatislarPage() {
   return (
     <Suspense
       fallback={
-        <div className="rounded-2xl border border-[#DCE3DF] bg-white p-8 text-sm text-[#4E5D55]">
-          Satış ekranı yükleniyor...
-        </div>
+        <ListSkeleton label="Satış ekranı yükleniyor" />
       }
     >
       <SatislarContent />

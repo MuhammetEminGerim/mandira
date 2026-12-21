@@ -15,6 +15,126 @@
   --font-sans: var(--font-sans), "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
 }
 
+/* Yörükhan tasarım dili: her rengin sabit bir anlamı var.
+   brand = ana işlem, sage = seçili alan, earth = tam kurban,
+   share = hisseli, pending = bekleyen iş, danger = borç / silme. */
+@theme {
+  --color-brand: #14532d;
+  --color-brand-hover: #0f3f22;
+  --color-sage: #e8f2eb;
+  --color-sage-strong: #d3e6d9;
+  --color-earth: #a67c52;
+  --color-earth-soft: #f5ede4;
+  --color-earth-ink: #6b4a2b;
+  --color-share: #7c3aed;
+  --color-share-soft: #f1ebfe;
+  --color-share-ink: #5b21b6;
+  --color-pending: #d97706;
+  --color-pending-soft: #fef6e7;
+  --color-pending-ink: #92400e;
+  --color-danger: #b91c1c;
+  --color-line: #dce3df;
+  --color-line-soft: #edf2ef;
+  --color-ink: #111915;
+  --color-ink-muted: #4e5d55;
+  --color-page: #f6f8f7;
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@layer components {
+  .ui-card {
+    border: 1px solid var(--color-line);
+    background: #fff;
+    border-radius: 1rem;
+    box-shadow: 0 1px 2px rgb(17 25 21 / 0.04);
+  }
+  .ui-card-hover {
+    transition: transform 200ms var(--ease-out-soft), box-shadow 200ms var(--ease-out-soft), border-color 200ms;
+  }
+  @media (hover: hover) {
+    .ui-card-hover:hover {
+      transform: translateY(-2px);
+      border-color: #c9d6ce;
+      box-shadow: 0 10px 24px -12px rgb(20 83 45 / 0.25);
+    }
+  }
+  .ui-press {
+    transition: transform 120ms var(--ease-out-soft), background-color 150ms, color 150ms, border-color 150ms, box-shadow 150ms;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .ui-press:active:not(:disabled) {
+    transform: scale(0.96);
+  }
+  .ui-skeleton {
+    border-radius: 0.75rem;
+    background: linear-gradient(90deg, #edf2ef 0%, #f6f8f7 50%, #edf2ef 100%);
+    background-size: 200% 100%;
+    animation: ui-shimmer 1.2s linear infinite;
+  }
+  .ui-enter {
+    animation: ui-fade-up 220ms var(--ease-out-soft) both;
+  }
+  .ui-grow-x {
+    transform-origin: left center;
+    animation: ui-grow-x 600ms var(--ease-out-soft) both;
+  }
+  .ui-sheet {
+    animation: ui-sheet-up 240ms var(--ease-out-soft) both;
+  }
+  @media (min-width: 640px) {
+    .ui-sheet {
+      animation-name: ui-pop;
+    }
+  }
+  .ui-backdrop {
+    animation: ui-fade 180ms ease-out both;
+  }
+  /* Açılıp kapanan alanlar: yükseklik otomatik ve akıcı. */
+  .ui-collapse {
+    display: grid;
+    grid-template-rows: 0fr;
+    opacity: 0;
+    transition: grid-template-rows 220ms var(--ease-out-soft), opacity 180ms;
+  }
+  .ui-collapse[data-open="true"] {
+    grid-template-rows: 1fr;
+    opacity: 1;
+  }
+  .ui-collapse > * {
+    min-height: 0;
+    overflow: hidden;
+  }
+  .ui-scroll-x {
+    scrollbar-width: none;
+  }
+  .ui-scroll-x::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@keyframes ui-shimmer {
+  to { background-position: -200% 0; }
+}
+@keyframes ui-fade-up {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes ui-fade {
+  from { opacity: 0; }
+}
+@keyframes ui-grow-x {
+  from { transform: scaleX(0); }
+}
+@keyframes ui-sheet-up {
+  from { transform: translateY(100%); }
+}
+@keyframes ui-pop {
+  from { opacity: 0; transform: translateY(8px) scale(0.98); }
+}
+@keyframes ui-toast-in {
+  from { opacity: 0; transform: translateY(12px) scale(0.98); }
+}
+
 html,
 body {
   background-color: var(--bg-page);
@@ -136,4 +256,7 @@ body {
     break-inside: avoid !important;
     page-break-inside: avoid !important;
   }
+}
+@keyframes ui-drawer-in {
+  from { transform: translateX(-100%); }
 }
