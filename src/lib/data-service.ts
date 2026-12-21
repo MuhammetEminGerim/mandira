@@ -1203,12 +1203,11 @@ export async function createSale(
   // Aynı müşterinin aynı hisse tipindeki bekleyen kaydı varsa yeni kod
   // açmadan hisseleri mevcut kayda ekle (kişi başına tek kayıt).
   if (saleType === "hisse" && shareUnitPrice != null) {
-    const existing = snapshot.sales
+    const sameTier = snapshot.sales
       .filter(
         (s) =>
           s.sale_type === "hisse" &&
           s.customer_id === customerId &&
-          s.animal_id == null &&
           s.sale_status !== "iptal" &&
           s.share_unit_price === shareUnitPrice
       )
@@ -1217,7 +1216,17 @@ export async function createSale(
           new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
         if (diff !== 0) return diff;
         return b.sale_code.localeCompare(a.sale_code);
-      })[0];
+      });
+    // Önce atama bekleyen kayda ekle; yoksa müşterinin zaten atandığı
+    // hayvanda yeni hisselere yer varsa o kayda ekle (aynı belge, aynı hayvan).
+    // Hayvan doluysa yeni hisseler ayrı kayıt olarak atama bekler.
+    const existing =
+      sameTier.find((s) => s.animal_id == null) ??
+      sameTier.find((s) => {
+        if (s.animal_id == null) return false;
+        const assigned = snapshot.animals.find((a) => a.id === s.animal_id);
+        return !!assigned && assigned.available_shares >= shareCount;
+      });
 
     if (existing) {
       const mergedShares = Number(existing.share_count) + shareCount;

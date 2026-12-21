@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
   Archive,
+  Beef,
   CalendarClock,
   CheckCircle2,
   ChevronLeft,
@@ -29,10 +30,11 @@ import {
 import { PriceInput } from "@/components/price-input";
 import { usePanel } from "@/components/panel-context";
 import { useFeedback } from "@/components/feedback";
-import { ListSkeleton, Skeleton } from "@/components/ui";
+import { Button, ListSkeleton, Skeleton } from "@/components/ui";
 import { SignaturePad } from "@/components/signature-pad";
 import {
   buildCustomerWhatsAppLink,
+  extractDigits,
   formatCurrency,
   formatPhoneTR,
   formatPriceInput,
@@ -158,7 +160,6 @@ function SatislarContent() {
   );
 
   const initialAnimalId = searchParams.get("animalId") || "";
-  const initialCustomerId = searchParams.get("customerId") || "";
 
   const [filter, setFilter] = useState<SalesFilter>("aktif");
   const [tierFilter, setTierFilter] = useState("");
@@ -175,12 +176,6 @@ function SatislarContent() {
   const [saleType, setSaleType] = useState<"tam" | "hisse">(() =>
     searchParams.get("tur") === "hisse" ? "hisse" : "tam"
   );
-  // Müşteri genelde satış anında gelir: varsayılan yeni müşteri formu
-  const [customerMode, setCustomerMode] = useState<"existing" | "new">(
-    initialCustomerId ? "existing" : "new"
-  );
-  const [selectedCustomerId, setSelectedCustomerId] =
-    useState(initialCustomerId);
   const [newCustomerName, setNewCustomerName] = useState("");
   const [newCustomerPhone, setNewCustomerPhone] = useState("");
   // Adres yalnızca canlı teslimde (hayvan müşteriye götürülecekse) sorulur
@@ -311,7 +306,6 @@ function SatislarContent() {
     )
   );
   const nextSlaughterOrderNo = useMemo(() => {
-    if (!selectedAnimal) return null;
     const soldAnimalIds = new Set(
       (snapshot?.sales ?? [])
         .filter((sale) => sale.sale_status !== "iptal" && sale.animal_id)
@@ -320,7 +314,7 @@ function SatislarContent() {
     const maxOrder = (snapshot?.animals ?? [])
       .filter(
         (animal) =>
-          animal.id !== selectedAnimal.id &&
+          animal.id !== selectedAnimal?.id &&
           soldAnimalIds.has(animal.id) &&
           animal.delivery_type !== "canli_teslim" &&
           animal.slaughter_day === effectiveSlaughterDay &&
@@ -332,19 +326,39 @@ function SatislarContent() {
       );
     return maxOrder + 1;
   }, [snapshot?.animals, snapshot?.sales, selectedAnimal, effectiveSlaughterDay]);
+  // Seçili bayram gününde dolu olan sıralar (sıra no → küpe no); önizleme için
+  const takenSlaughterOrders = useMemo(() => {
+    const soldAnimalIds = new Set(
+      (snapshot?.sales ?? [])
+        .filter((sale) => sale.sale_status !== "iptal" && sale.animal_id)
+        .map((sale) => sale.animal_id as string)
+    );
+    const map = new Map<number, string>();
+    for (const animal of snapshot?.animals ?? []) {
+      if (
+        animal.id !== selectedAnimal?.id &&
+        soldAnimalIds.has(animal.id) &&
+        animal.delivery_type !== "canli_teslim" &&
+        animal.slaughter_day === effectiveSlaughterDay &&
+        animal.slaughter_order_no != null
+      ) {
+        map.set(animal.slaughter_order_no, animal.ear_tag_no);
+      }
+    }
+    return map;
+  }, [snapshot?.animals, snapshot?.sales, selectedAnimal, effectiveSlaughterDay]);
   const effectiveSlaughterOrderNo =
     Number(slaughterOrderNo) > 0
       ? Math.round(Number(slaughterOrderNo))
       : nextSlaughterOrderNo;
 
   const estimatedTimePreview = useMemo(() => {
-    if (!selectedAnimal) return "";
     return calculateEstimatedSlaughterTime({
       orderNo: effectiveSlaughterOrderNo,
       deliveryType: effectiveDeliveryType,
       settings: snapshot?.settings,
     });
-  }, [selectedAnimal, effectiveSlaughterOrderNo, effectiveDeliveryType, snapshot?.settings]);
+  }, [effectiveSlaughterOrderNo, effectiveDeliveryType, snapshot?.settings]);
 
   const shareTiers = useMemo(
     () => snapshot?.settings.share_tiers ?? [],
@@ -386,15 +400,32 @@ function SatislarContent() {
     [customerKindById, saleType, snapshot?.customers]
   );
 
-  const effectiveSelectedCustomerId = useMemo(() => {
-    if (
-      selectedCustomerId &&
-      eligibleExistingCustomers.some((c) => c.id === selectedCustomerId)
-    ) {
-      return selectedCustomerId;
-    }
-    return eligibleExistingCustomers[0]?.id ?? "";
-  }, [eligibleExistingCustomers, selectedCustomerId]);
+  // Müşteri her zaman satış anında ad + telefonla girilir. Telefon, aynı türde
+  // (hisse / tam) kayıtlı bir müşteriyle eşleşirse satış o müşteriye yazılır;
+  // böylece aynı kişi çift kayıt olmaz ve ek hisseler mevcut kayda eklenir.
+  const matchedCustomer = useMemo(() => {
+    const digits = extractDigits(newCustomerPhone).replace(/^0/, "");
+    if (digits.length < 10) return undefined;
+    return eligibleExistingCustomers.find(
+      (c) => extractDigits(c.phone).replace(/^0/, "") === digits
+    );
+  }, [eligibleExistingCustomers, newCustomerPhone]);
+  const customerMode: "existing" | "new" = matchedCustomer ? "existing" : "new";
+  const effectiveSelectedCustomerId = matchedCustomer?.id ?? "";
+  // Kayıtlı müşteriye aynı tipte hisse eklenirken nereye gideceğini önceden göster
+  // (sunucudaki createSale ile aynı kural).
+  const shareTarget = (() => {
+    if (saleType !== "hisse" || customerMode !== "existing" || !shareTierPrice || !effectiveSelectedCustomerId) return null;
+    const same = (snapshot?.sales ?? []).filter((s) => s.sale_type === "hisse" && s.sale_status !== "iptal" &&
+      s.customer_id === effectiveSelectedCustomerId && s.share_unit_price === shareTierPrice);
+    if (!same.length) return null;
+    const pending = same.find((s) => !s.animal_id);
+    if (pending) return { tone: "info" as const, text: `${pending.sale_code} kaydına eklenecek (şu an ${pending.share_count} hisse, atama bekliyor).` };
+    const roomy = same.find((s) => (snapshot?.animals.find((a) => a.id === s.animal_id)?.available_shares ?? 0) >= hisseCountNumber);
+    if (roomy) return { tone: "info" as const, text: `${roomy.sale_code} kaydına eklenecek ve aynı hayvana (Küpe ${roomy.animal?.ear_tag_no}) girecek.` };
+    const tag = same[0].animal?.ear_tag_no;
+    return { tone: "warn" as const, text: `Bu müşterinin hayvanında (Küpe ${tag}) ${hisseCountNumber} hisselik yer yok. Yeni hisseler ayrı kayıt olarak açılacak ve Hisse Atama'da bekleyecek.` };
+  })();
 
   const filteredSales = useMemo(() => {
     const list = snapshot?.sales ?? [];
@@ -1124,7 +1155,7 @@ function SatislarContent() {
                       {
                         id: "hisse",
                         title: "Hisse",
-                        desc: "Müşteri hisse tipi ve adedini seçer; aynı tipteki bekleyen kayda eklenir, hayvan ataması sonra yapılır.",
+                        desc: "Müşteri hisse tipi ve adedini seçer; hayvana ataması sonra yapılır.",
                       },
                     ] as const
                   ).map((opt) => {
@@ -1152,27 +1183,29 @@ function SatislarContent() {
                                 : ""
                             );
                           }
-                          if (
-                            selectedCustomerId &&
-                            !isCustomerEligibleForSaleType(
-                              customerKindById.get(selectedCustomerId) ?? "yok",
-                              opt.id
-                            )
-                          ) {
-                            setSelectedCustomerId("");
-                          }
                         }}
-                        className={`rounded-xl border p-3.5 text-left transition-colors duration-150 ${
+                        className={`ui-press flex gap-3 rounded-2xl border p-3.5 text-left transition-colors duration-150 ${
                           checked
-                            ? "border-brand bg-[#ECFDF3]"
+                            ? opt.id === "hisse"
+                              ? "border-share bg-share-soft ring-1 ring-share/20"
+                              : "border-earth bg-earth-soft ring-1 ring-earth/20"
                             : "border-line bg-white hover:bg-page"
                         }`}
                       >
+                        <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl ${
+                          checked
+                            ? opt.id === "hisse" ? "bg-share text-white" : "bg-earth text-white"
+                            : "bg-line-soft text-ink-muted"
+                        }`}>
+                          {opt.id === "hisse" ? <PieChart className="h-4 w-4" /> : <Beef className="h-4 w-4" />}
+                        </span>
+                        <span className="min-w-0">
                         <span className="block text-sm font-bold text-ink">
                           {opt.title}
                         </span>
                         <span className="mt-0.5 block text-xs leading-snug text-ink-muted">
                           {opt.desc}
+                        </span>
                         </span>
                       </button>
                     );
@@ -1181,87 +1214,17 @@ function SatislarContent() {
 
                 {/* 1. Müşteri Seçimi */}
                 <div className="space-y-3 border-t border-line-soft pt-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-sm font-semibold text-ink">
-                      1. Müşteri Seçimi
-                    </span>
-                    <div className="inline-flex rounded-lg bg-line-soft p-0.5 text-xs">
-                      <button
-                        type="button"
-                        onClick={() => setCustomerMode("new")}
-                        className={`rounded-md px-2.5 py-1 font-semibold ${
-                          customerMode === "new"
-                            ? "bg-white text-ink"
-                            : "text-ink-muted"
-                        }`}
-                      >
-                        Hızlı Yeni Müşteri
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setCustomerMode("existing")}
-                        className={`rounded-md px-2.5 py-1 font-semibold ${
-                          customerMode === "existing"
-                            ? "bg-white text-ink"
-                            : "text-ink-muted"
-                        }`}
-                      >
-                        Kayıtlı Müşteri
-                      </button>
-                    </div>
-                  </div>
+                  <StepTitle n={1}>Müşteri</StepTitle>
 
-                  {customerMode === "existing" ? (
-                    eligibleExistingCustomers.length > 0 ? (
-                      <div className="space-y-2">
-                        <select
-                          required
-                          value={effectiveSelectedCustomerId}
-                          onChange={(e) =>
-                            setSelectedCustomerId(e.target.value)
-                          }
-                          className="w-full rounded-xl border border-[#C6D2CB] bg-white px-3 py-2.5 text-sm focus:border-brand focus:outline-none"
-                        >
-                          {eligibleExistingCustomers.map((c) => {
-                            const kind = customerKindById.get(c.id) ?? "yok";
-                            const typeTag =
-                              kind === "hisse"
-                                ? " · Hisse Müşterisi"
-                                : kind === "tam"
-                                  ? " · Tam Kurban Müşterisi"
-                                  : kind === "karma"
-                                    ? " · Karma"
-                                    : "";
-                            return (
-                              <option key={c.id} value={c.id}>
-                                {c.full_name} · {formatPhoneTR(c.phone)}
-                                {typeTag}
-                              </option>
-                            );
-                          })}
-                        </select>
-                        <p className="text-xs leading-relaxed text-ink-muted">
-                          Listede bu satış türüne uygun müşteriler görünür;
-                          hisse ve tam kurban müşterileri birbirine
-                          karıştırılmaz.
-                        </p>
-                      </div>
-                    ) : (
-                      <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs font-medium text-amber-900">
-                        Bu satış türü için uygun kayıtlı müşteri yok. Aynı kişi
-                        farklı türde kayıtlıysa karıştırmamak için farklı adla
-                        &quot;Hızlı Yeni Müşteri&quot; oluşturun.
-                      </p>
-                    )
-                  ) : (
+                  {
                     <div className="grid gap-3 sm:grid-cols-2">
                       <input
-                        required
+                        required={!matchedCustomer}
                         type="text"
                         value={newCustomerName}
                         onChange={(e) => setNewCustomerName(e.target.value)}
                         placeholder="Ad Soyad *"
-                        className="rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm focus:border-brand focus:outline-none"
+                        className="rounded-xl border border-line px-3 py-2 text-sm focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15"
                       />
                       <input
                         required
@@ -1269,14 +1232,20 @@ function SatislarContent() {
                         value={newCustomerPhone}
                         onChange={(e) => setNewCustomerPhone(e.target.value)}
                         placeholder="Telefon (05XX...) *"
-                        className="rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm tabular-nums focus:border-brand focus:outline-none"
+                        className="rounded-xl border border-line px-3 py-2 text-sm tabular-nums focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15"
                       />
-                      <p className="text-xs leading-relaxed text-ink-muted sm:col-span-2">
-                        Müşteri kaydı yalnızca bu satış kaydedildiğinde
-                        otomatik oluşturulur; ayrı müşteri ekleme ekranı yoktur.
-                      </p>
+                      {matchedCustomer ? (
+                        <p role="status" className="rounded-lg bg-sage px-3 py-2 text-xs font-medium text-brand sm:col-span-2">
+                          Bu numara {matchedCustomer.full_name} adına kayıtlı. Satış bu müşterinin kaydına yazılacak.
+                        </p>
+                      ) : (
+                        <p className="text-xs leading-relaxed text-ink-muted sm:col-span-2">
+                          Müşteri kaydı yalnızca bu satış kaydedildiğinde
+                          otomatik oluşturulur; ayrı müşteri ekleme ekranı yoktur.
+                        </p>
+                      )}
                     </div>
-                  )}
+                  }
                 </div>
 
                 {saleType === "hisse" ? (
@@ -1284,7 +1253,7 @@ function SatislarContent() {
                     {/* 2. Hisse Tipi */}
                     <div className="space-y-2.5 border-t border-line-soft pt-4">
                       <span className="text-sm font-semibold text-ink">
-                        2. Hisse Tipi
+                        <StepTitle n={2}>Hisse tipi</StepTitle>
                       </span>
                       <div className="grid gap-2.5 sm:grid-cols-2">
                         {shareTiers.map((tier) => {
@@ -1302,7 +1271,7 @@ function SatislarContent() {
                               }}
                               className={`rounded-xl border p-3.5 text-left transition-colors duration-150 ${
                                 checked
-                                  ? "border-brand bg-[#ECFDF3]"
+                                  ? "border-brand bg-sage ring-1 ring-brand/20"
                                   : "border-line bg-white hover:bg-page"
                               }`}
                             >
@@ -1321,7 +1290,7 @@ function SatislarContent() {
                     {/* 3. Hisse Adedi */}
                     <div className="space-y-2.5 border-t border-line-soft pt-4">
                       <label className="block text-sm font-semibold text-ink">
-                        3. Hisse Adedi
+                        <StepTitle n={3}>Hisse adedi</StepTitle>
                       </label>
                       <div className="flex flex-wrap items-center gap-3">
                         <select
@@ -1339,7 +1308,7 @@ function SatislarContent() {
                                 : ""
                             );
                           }}
-                          className="w-28 rounded-xl border border-[#C6D2CB] bg-white px-3 py-2 text-sm tabular-nums focus:border-brand focus:outline-none"
+                          className="w-28 rounded-xl border border-line bg-white px-3 py-2 text-sm tabular-nums focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15"
                         >
                           {[1, 2, 3, 4, 5, 6, 7].map((n) => (
                             <option key={n} value={n}>
@@ -1360,6 +1329,12 @@ function SatislarContent() {
                           </span>
                         )}
                       </div>
+                      {shareTarget ? (
+                        <p role="status" className={"mt-2 rounded-lg px-3 py-2 text-xs font-medium " +
+                          (shareTarget.tone === "warn" ? "bg-pending-soft text-pending-ink" : "bg-share-soft text-share-ink")}>
+                          {shareTarget.text}
+                        </p>
+                      ) : null}
                       <p className="rounded-xl border border-line bg-page px-3.5 py-2.5 text-xs leading-relaxed text-ink-muted">
                         Hayvan şimdi seçilmez. Hisse dağıtımı hayvanların
                         kilosuna göre bayrama yakın yapılır; birden fazla hisse
@@ -1370,13 +1345,21 @@ function SatislarContent() {
                         bildirilecek&quot; olarak görünür.
                       </p>
                     </div>
+                    {/* 4. Kesim Sırası */}
+                    <div className="space-y-2 border-t border-line-soft pt-4">
+                      <StepTitle n={4}>Kesim sırası</StepTitle>
+                      <p className="flex items-start gap-2 rounded-xl bg-share-soft px-3 py-2.5 text-xs leading-snug text-share-ink">
+                        <Clock className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                        Hisse müşterisi, hissesinin atandığı hayvanın kesim sırasını alır. Hisse Atama&apos;da hayvan seçilince sıra ve saat belli olur.
+                      </p>
+                    </div>
                   </>
                 ) : (
                   <>
                     {/* 2. Kesim ve Teslim Hizmet Şekli */}
                     <div className="space-y-2.5 border-t border-line-soft pt-4">
                       <span className="text-sm font-semibold text-ink">
-                        2. Kesim ve Teslim Şekli
+                        <StepTitle n={2}>Kesim ve teslim şekli</StepTitle>
                       </span>
 
                       <div className="grid gap-2.5 sm:grid-cols-3">
@@ -1387,7 +1370,7 @@ function SatislarContent() {
                               key={opt}
                               className={`flex cursor-pointer flex-col rounded-xl border p-3 transition-colors duration-150 ${
                                 checked
-                                  ? "border-brand bg-[#ECFDF3]"
+                                  ? "border-brand bg-sage ring-1 ring-brand/20"
                                   : "border-line bg-white hover:bg-page"
                               }`}
                             >
@@ -1425,7 +1408,7 @@ function SatislarContent() {
                             value={deliveryAddress}
                             onChange={(e) => setDeliveryAddress(e.target.value)}
                             placeholder="Hayvanın götürüleceği adres"
-                            className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm focus:border-brand focus:outline-none"
+                            className="mt-1 w-full rounded-xl border border-line px-3 py-2 text-sm focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15"
                           />
                         </div>
                       ) : null}
@@ -1434,7 +1417,7 @@ function SatislarContent() {
                     {/* 3. Kurbanlık Seçimi */}
                     <div className="space-y-3 border-t border-line-soft pt-4">
                       <label className="block text-sm font-semibold text-ink">
-                        3. Kurbanlık Seçimi (Satışa açık tam kurbanlar)
+                        <StepTitle n={3}>Kurbanlık</StepTitle>
                       </label>
                       <select
                         required
@@ -1455,7 +1438,7 @@ function SatislarContent() {
                               : ""
                           );
                         }}
-                        className="w-full rounded-xl border border-[#C6D2CB] bg-white px-3 py-2.5 text-sm focus:border-brand focus:outline-none"
+                        className="w-full rounded-xl border border-line bg-white px-3 py-2.5 text-sm focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15"
                       >
                         <option value="">
                           {openAnimals.length === 0
@@ -1473,7 +1456,7 @@ function SatislarContent() {
 
                       {selectedAnimal ? (
                         <div className="flex flex-col gap-3.5 rounded-xl border border-line bg-page p-3.5 sm:flex-row sm:items-center">
-                          <div className="shrink-0 overflow-hidden rounded-lg border border-[#C6D2CB] bg-line-soft sm:w-40">
+                          <div className="shrink-0 overflow-hidden rounded-lg border border-line bg-line-soft sm:w-40">
                             {selectedAnimal.photo_url ? (
                               // eslint-disable-next-line @next/next/no-img-element
                               <img
@@ -1520,20 +1503,20 @@ function SatislarContent() {
                         </div>
                       ) : null}
 
-                      {selectedAnimal ? (
-                        <div className="space-y-3 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-xs tabular-nums">
+                    </div>
+
+                    {/* 4. Kesim Sırası */}
+                    <div className="space-y-3 border-t border-line-soft pt-4">
+                      <StepTitle n={4}>Kesim sırası</StepTitle>
+                        <div className="space-y-3 rounded-2xl border border-line bg-page p-3.5 text-xs tabular-nums">
                           <div>
-                            <div className="flex items-center gap-1.5 font-bold text-amber-950">
-                              <Clock className="h-3.5 w-3.5" />
-                              Müşteriyle birlikte kesim planını seçin
-                            </div>
-                            <p className="mt-1 text-[11px] leading-snug text-amber-900">
+                            <p className="text-[11px] leading-snug text-ink-muted">
                               Sıra, hayvanın kayıt tarihine göre değil bu satışta belirlenir. Sıra numarasını boş bırakırsanız o günün sıradaki numarası verilir.
                             </p>
                           </div>
 
                           {effectiveDeliveryType === "canli_teslim" ? (
-                            <div className="rounded-lg bg-white/80 px-3 py-2 font-semibold text-amber-900">
+                            <div className="rounded-lg bg-white px-3 py-2 font-semibold text-earth-ink">
                               Canlı teslim · Kesim sırası yok
                             </div>
                           ) : (
@@ -1544,9 +1527,9 @@ function SatislarContent() {
                                     Kesim Günü
                                   </label>
                                   <select
-                                    value={slaughterDay || String(selectedAnimal.slaughter_day)}
+                                    value={slaughterDay || String(selectedAnimal?.slaughter_day ?? 1)}
                                     onChange={(e) => setSlaughterDay(e.target.value)}
-                                    className="mt-1 w-full rounded-lg border border-amber-300 bg-white px-3 py-2 text-sm focus:border-brand focus:outline-none"
+                                    className="mt-1 w-full rounded-lg border border-line bg-white px-3 py-2 text-sm focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15"
                                   >
                                     {[1, 2, 3, 4].map((day) => (
                                       <option key={day} value={day}>
@@ -1567,24 +1550,76 @@ function SatislarContent() {
                                       setSlaughterOrderNo(e.target.value.replace(/\D/g, ""))
                                     }
                                     placeholder={`Otomatik: ${nextSlaughterOrderNo ?? 1}`}
-                                    className="mt-1 w-full rounded-lg border border-amber-300 bg-white px-3 py-2 text-sm tabular-nums focus:border-brand focus:outline-none"
+                                    className="mt-1 w-full rounded-lg border border-line bg-white px-3 py-2 text-sm tabular-nums focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15"
                                   />
                                 </div>
                               </div>
-                              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white/80 px-3 py-2">
-                                <span className="font-semibold text-ink">
+                              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white px-3 py-2 ring-1 ring-line">
+                                <span className="flex items-center gap-1.5 font-semibold text-ink">
+                                  <Clock className="h-3.5 w-3.5 text-brand" />
                                   Bayram {effectiveSlaughterDay}. Gün · Sıra #{effectiveSlaughterOrderNo ?? "-"}
                                 </span>
                                 <span className="font-semibold text-brand">
                                   {estimatedTimePreview}
                                 </span>
                               </div>
+                              {effectiveSlaughterOrderNo != null && takenSlaughterOrders.has(effectiveSlaughterOrderNo) ? (
+                                <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 font-semibold text-danger">
+                                  Sıra #{effectiveSlaughterOrderNo} dolu (Küpe {takenSlaughterOrders.get(effectiveSlaughterOrderNo)}). Aşağıdan boş bir sıra seçin.
+                                </p>
+                              ) : null}
+                              <div>
+                                <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                                  <span className="font-semibold text-ink">
+                                    Bayram {effectiveSlaughterDay}. Gün sıraları
+                                  </span>
+                                  <span className="flex items-center gap-3 text-[11px] text-ink-muted">
+                                    <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm bg-line" />Dolu</span>
+                                    <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm bg-white ring-1 ring-line" />Boş</span>
+                                    <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm bg-brand" />Seçili</span>
+                                  </span>
+                                </div>
+                                <div className="flex max-h-28 flex-wrap gap-1 overflow-y-auto">
+                                  {Array.from(
+                                    { length: Math.max(10, Math.max(0, ...takenSlaughterOrders.keys()) + 3) },
+                                    (_, i) => i + 1
+                                  ).map((no) => {
+                                    const tag = takenSlaughterOrders.get(no);
+                                    const selected = no === effectiveSlaughterOrderNo;
+                                    return tag ? (
+                                      <span
+                                        key={no}
+                                        title={`Sıra #${no} dolu · Küpe ${tag}`}
+                                        className={`grid h-7 min-w-8 place-items-center rounded-md px-1 text-[11px] font-semibold tabular-nums ${
+                                          selected ? "bg-danger text-white" : "bg-line text-ink-muted line-through"
+                                        }`}
+                                      >
+                                        {no}
+                                      </span>
+                                    ) : (
+                                      <button
+                                        key={no}
+                                        type="button"
+                                        title={`Sıra #${no} boş`}
+                                        aria-pressed={selected}
+                                        onClick={() => setSlaughterOrderNo(String(no))}
+                                        className={`ui-press grid h-7 min-w-8 place-items-center rounded-md px-1 text-[11px] font-semibold tabular-nums ${
+                                          selected ? "bg-brand text-white" : "bg-white text-ink ring-1 ring-line hover:bg-sage"
+                                        }`}
+                                      >
+                                        {no}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                                <p className="mt-1 text-[11px] text-ink-muted">
+                                  Boş bir sıraya dokunarak seçebilirsiniz. Dolu sıranın üzerine gelince hangi hayvanın olduğu görünür.
+                                </p>
+                              </div>
                             </>
                           )}
                         </div>
-                      ) : null}
                     </div>
-
                   </>
                 )}
 
@@ -1604,7 +1639,7 @@ function SatislarContent() {
                             ? formatPriceInput(effectiveAgreedPrice)
                             : "0"
                         }
-                        className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm tabular-nums focus:border-brand focus:outline-none"
+                        className="mt-1 w-full rounded-xl border border-line px-3 py-2 text-sm tabular-nums focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15"
                       />
                     </div>
 
@@ -1616,7 +1651,7 @@ function SatislarContent() {
                         value={depositAmount}
                         onChange={setDepositAmount}
                         placeholder="0"
-                        className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm tabular-nums focus:border-brand focus:outline-none"
+                        className="mt-1 w-full rounded-xl border border-line px-3 py-2 text-sm tabular-nums focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15"
                       />
                     </div>
                   </div>
@@ -1631,7 +1666,7 @@ function SatislarContent() {
                         onChange={(e) =>
                           setPaymentMethod(e.target.value as PaymentMethod)
                         }
-                        className="mt-1 w-full rounded-xl border border-[#C6D2CB] bg-white px-3 py-2 text-sm focus:border-brand focus:outline-none"
+                        className="mt-1 w-full rounded-xl border border-line bg-white px-3 py-2 text-sm focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15"
                       >
                         <option value="nakit">Nakit</option>
                         <option value="iban_havale">IBAN / Havale</option>
@@ -1642,7 +1677,7 @@ function SatislarContent() {
 
                   <div className="flex items-center justify-between gap-3 rounded-xl bg-page px-3.5 py-2.5 text-sm tabular-nums">
                     <span className="text-ink-muted">Kapora sonrası kalan:</span>
-                    <strong className="font-extrabold text-[#B91C1C]">
+                    <strong className="font-extrabold text-danger">
                       {formatCurrency(
                         Math.max(
                           0,
@@ -1662,7 +1697,7 @@ function SatislarContent() {
                     value={saleNotes}
                     onChange={(e) => setSaleNotes(e.target.value)}
                     placeholder="Örn. Kişisel teslim notu"
-                    className="mt-1 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm focus:border-brand focus:outline-none"
+                    className="mt-1 w-full rounded-xl border border-line px-3 py-2 text-sm focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15"
                   />
                 </div>
 
@@ -1672,26 +1707,18 @@ function SatislarContent() {
                   onChange={setCustomerSignature}
                 />
 
-                <div className="flex justify-end gap-2.5 border-t border-line pt-4">
-                  <button
-                    type="button"
-                    onClick={() => setCreateOpen(false)}
-                    className="ui-press rounded-xl border border-line px-4 py-2 text-sm font-semibold text-ink-muted hover:bg-line-soft"
-                  >
+                <div className="sticky bottom-0 -mx-4 -mb-4 flex justify-end gap-2.5 border-t border-line bg-white/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:-mb-6 sm:px-6">
+                  <Button type="button" variant="secondary" onClick={() => setCreateOpen(false)}>
                     Vazgeç
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="submit"
-                    disabled={
-                      savingSale ||
-                      (saleType === "tam" ? !selectedAnimal : !shareTierPrice)
-                    }
-                    className="ui-press rounded-xl bg-brand px-5 py-2 text-sm font-semibold text-white transition-colors duration-150 hover:bg-brand-hover disabled:opacity-60"
+                    variant="primary"
+                    loading={savingSale}
+                    disabled={saleType === "tam" ? !selectedAnimal : !shareTierPrice}
                   >
-                    {savingSale
-                      ? "Kaydediliyor..."
-                      : "Satışı Kaydet ve Belge Üret"}
-                  </button>
+                    {savingSale ? "Kaydediliyor..." : "Satışı Kaydet ve Belge Üret"}
+                  </Button>
                 </div>
               </form>
             )}
@@ -2168,5 +2195,16 @@ export default function SatislarPage() {
     >
       <SatislarContent />
     </Suspense>
+  );
+}
+
+function StepTitle({ n, children }: { n: number; children: React.ReactNode }) {
+  return (
+    <span className="flex items-center gap-2 text-sm font-bold text-ink">
+      <span className="grid h-6 w-6 place-items-center rounded-full bg-sage text-xs font-extrabold text-brand tabular-nums">
+        {n}
+      </span>
+      {children}
+    </span>
   );
 }

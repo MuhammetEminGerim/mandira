@@ -71,8 +71,14 @@
     background-size: 200% 100%;
     animation: ui-shimmer 1.2s linear infinite;
   }
+  /* "backwards": animasyon bitince transform kalmaz. Kalırsa içindeki
+     fixed pencereler (modal) sayfaya değil bu kutuya göre konumlanır. */
   .ui-enter {
-    animation: ui-fade-up 220ms var(--ease-out-soft) both;
+    animation: ui-fade-up 220ms var(--ease-out-soft) backwards;
+  }
+  /* Sayfa geçişi: sadece saydamlık; transform kullanılmaz. */
+  .ui-page {
+    animation: ui-fade 200ms ease-out backwards;
   }
   .ui-grow-x {
     transform-origin: left center;

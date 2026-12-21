@@ -191,7 +191,7 @@ function PanelShell({ children }: { children: React.ReactNode }) {
         </div>
       </header>
 
-      <main key={pathname} className="ui-enter mx-auto max-w-7xl px-3 py-4 sm:px-6 sm:py-6">
+      <main key={pathname} className="ui-page mx-auto max-w-7xl px-3 py-4 sm:px-6 sm:py-6">
         {children}
       </main>
 
