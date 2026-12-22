@@ -2,6 +2,7 @@
 
 import { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
+import { motion } from "motion/react";
 import {
   ArrowRight, Wallet, History, RefreshCw, Plus, UserPlus,
   Beef,
@@ -15,6 +16,15 @@ import {
 } from "lucide-react";
 import { usePanel } from "@/components/panel-context";
 import { ShareMeter } from "@/components/animal-details";
+import {
+  BlurReveal,
+  EASE_OUT_EXPO,
+  PulseDot,
+  RollingNumber,
+  SpotlightCard,
+  StaggerGroup,
+  StaggerItem,
+} from "@/components/motion-primitives";
 import { AnimatedNumber, Badge, EmptyState, Skeleton, buttonClass } from "@/components/ui";
 import {
   buildCustomerWhatsAppLink,
@@ -120,87 +130,122 @@ export default function PanelDashboardPage() {
       </div>
 
       {pendingShareCount > 0 ? (
-        <section className="ui-enter flex flex-col gap-3 rounded-2xl border border-amber-200 bg-pending-soft p-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-3 sm:items-center">
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-pending-ink">
-              <PieChart className="size-5" />
-            </span>
-            <div>
-              <h2 className="text-base font-extrabold text-pending-ink tabular-nums">
-                {pendingShareCount} hisse atama bekliyor
-              </h2>
-              <p className="mt-0.5 text-sm text-amber-900">
-                {pendingCustomerCount} müşteri bekliyor. Müşterileri uygun kurbanlıklara atayın.
-              </p>
-            </div>
-          </div>
-          <Link
-            href="/panel/hisse-atama"
-            className="ui-press inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-pending px-4 text-sm font-semibold text-white hover:bg-amber-700"
+        <BlurReveal y={10}>
+          <SpotlightCard
+            tone="pending"
+            className="flex flex-col gap-3 rounded-2xl border border-amber-200 bg-pending-soft p-4 sm:flex-row sm:items-center sm:justify-between"
           >
-            Hisse Ata
-            <ArrowRight className="size-4" />
-          </Link>
-        </section>
+            <div className="flex items-start gap-3 sm:items-center">
+              <span className="relative flex size-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-pending-ink">
+                <PieChart className="size-5" />
+                <PulseDot tone="pending" className="absolute -right-0.5 -top-0.5" />
+              </span>
+              <div>
+                <h2 className="text-base font-extrabold text-pending-ink tabular-nums">
+                  <RollingNumber value={pendingShareCount} /> hisse atama bekliyor
+                </h2>
+                <p className="mt-0.5 text-sm text-amber-900">
+                  {pendingCustomerCount} müşteri bekliyor. Müşterileri uygun kurbanlıklara atayın.
+                </p>
+              </div>
+            </div>
+            <Link
+              href="/panel/hisse-atama"
+              className="ui-press inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-pending px-4 text-sm font-semibold text-white hover:bg-amber-700"
+            >
+              Hisse Ata
+              <ArrowRight className="size-4" />
+            </Link>
+          </SpotlightCard>
+        </BlurReveal>
       ) : null}
 
-      <section aria-label="Özet" className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-        <Link href="/panel/kurbanliklar" className="ui-card ui-card-hover min-w-0 p-4 sm:p-5">
-          <div className="flex items-center justify-between text-sm font-medium text-ink-muted">
-            Hayvanlar
-            <span className="flex size-8 items-center justify-center rounded-lg bg-earth-soft text-earth-ink"><Beef className="size-4" /></span>
-          </div>
-          <div className="mt-2 text-2xl font-extrabold leading-tight text-ink sm:text-3xl">
-            <AnimatedNumber value={summary.total_animals} />
-          </div>
-          <div className="mt-1 text-xs text-ink-muted tabular-nums sm:text-sm">
-            {openAnimals.length} satışa açık · {summary.sold_animals_count} satıldı
-          </div>
-          <div className="mt-0.5 text-xs text-ink-muted tabular-nums">
-            {summary.buyukbas_count} büyükbaş · {summary.kucukbas_count} küçükbaş
-          </div>
-        </Link>
+      <StaggerGroup
+        stagger={0.055}
+        className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4"
+      >
+        <StaggerItem className="min-w-0">
+          <SpotlightCard tone="earth" className="ui-card ui-card-hover h-full">
+            <Link href="/panel/kurbanliklar" className="block h-full p-4 sm:p-5">
+              <div className="flex items-center justify-between text-sm font-medium text-ink-muted">
+                Hayvanlar
+                <span className="flex size-8 items-center justify-center rounded-lg bg-earth-soft text-earth-ink"><Beef className="size-4" /></span>
+              </div>
+              <div className="mt-2 text-2xl font-extrabold leading-tight text-ink sm:text-3xl">
+                <AnimatedNumber value={summary.total_animals} />
+              </div>
+              <div className="mt-1 text-xs text-ink-muted tabular-nums sm:text-sm">
+                {openAnimals.length} satışa açık · {summary.sold_animals_count} satıldı
+              </div>
+              <div className="mt-0.5 text-xs text-ink-muted tabular-nums">
+                {summary.buyukbas_count} büyükbaş · {summary.kucukbas_count} küçükbaş
+              </div>
+            </Link>
+          </SpotlightCard>
+        </StaggerItem>
 
-        <Link href="/panel/hisse-atama" className="ui-card ui-card-hover min-w-0 p-4 sm:p-5">
-          <div className="flex items-center justify-between text-sm font-medium text-ink-muted">
-            Hisse doluluğu
-            <span className="flex size-8 items-center justify-center rounded-lg bg-share-soft text-share-ink"><PieChart className="size-4" /></span>
-          </div>
-          <div className="mt-2 flex items-baseline gap-1 text-2xl font-extrabold leading-tight text-ink sm:text-3xl">
-            <AnimatedNumber value={filledShares} />
-            <span className="text-base font-semibold text-ink-muted">/ {shareCapacity}</span>
-          </div>
-          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-share-soft" aria-hidden="true">
-            <div className="ui-grow-x h-full rounded-full bg-share" style={{ width: fillPct + "%" }} />
-          </div>
-          <div className="mt-2 text-xs text-ink-muted tabular-nums sm:text-sm">
-            {soldShares} hisse satıldı · {shareCustomers} müşteri
-            {partialCount ? " · " + partialCount + " hayvan kısmi" : ""}
-          </div>
-        </Link>
+        <StaggerItem className="min-w-0">
+          <SpotlightCard tone="share" className="ui-card ui-card-hover h-full">
+            <Link href="/panel/hisse-atama" className="block h-full p-4 sm:p-5">
+              <div className="flex items-center justify-between text-sm font-medium text-ink-muted">
+                Hisse doluluğu
+                <span className="flex size-8 items-center justify-center rounded-lg bg-share-soft text-share-ink"><PieChart className="size-4" /></span>
+              </div>
+              <div className="mt-2 flex items-baseline gap-1 text-2xl font-extrabold leading-tight text-ink sm:text-3xl">
+                <AnimatedNumber value={filledShares} />
+                <span className="text-base font-semibold text-ink-muted">/ {shareCapacity}</span>
+              </div>
+              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-share-soft" aria-hidden="true">
+                <motion.div
+                  initial={{ scaleX: 0 }}
+                  animate={{ scaleX: Math.min(1, fillPct / 100) }}
+                  transition={{ duration: 0.75, ease: EASE_OUT_EXPO }}
+                  style={{ transformOrigin: "left center" }}
+                  className="h-full w-full rounded-full bg-share"
+                />
+              </div>
+              <div className="mt-2 text-xs text-ink-muted tabular-nums sm:text-sm">
+                {soldShares} hisse satıldı · {shareCustomers} müşteri
+                {partialCount ? " · " + partialCount + " hayvan kısmi" : ""}
+              </div>
+            </Link>
+          </SpotlightCard>
+        </StaggerItem>
 
-        <Link href="/panel/odemeler" className="ui-card ui-card-hover col-span-2 min-w-0 p-4 sm:p-5">
-          <div className="flex items-center justify-between text-sm font-medium text-ink-muted">
-            Tahsilat
-            <span className="tabular-nums">%{collectedPct}</span>
-          </div>
-          <div className="mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-            <span className="text-2xl font-extrabold leading-tight text-emerald-700 sm:text-3xl">
-              <AnimatedNumber value={summary.total_collected_amount} format={money} />
-            </span>
-            <span className="text-sm text-ink-muted tabular-nums">/ {money(summary.total_agreed_revenue)}</span>
-          </div>
-          <div className="mt-2 h-2 overflow-hidden rounded-full bg-sage" aria-hidden="true">
-            <div className="ui-grow-x h-full rounded-full bg-brand" style={{ width: collectedPct + "%" }} />
-          </div>
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs sm:text-sm">
-            <span className="font-semibold text-danger tabular-nums">
-              Kalan alacak <AnimatedNumber value={summary.total_remaining_amount} format={money} />
-            </span>
-            <span className="text-ink-muted tabular-nums">{summary.active_sales_count} satış kaydı</span>
-          </div>
-        </Link>
-      </section>
+        <StaggerItem className="col-span-2 min-w-0">
+          <SpotlightCard tone="brand" className="ui-card ui-card-hover h-full">
+            <Link href="/panel/odemeler" className="block h-full p-4 sm:p-5">
+              <div className="flex items-center justify-between text-sm font-medium text-ink-muted">
+                Tahsilat
+                <span className="font-bold text-brand tabular-nums">
+                  <RollingNumber value={collectedPct} prefix="%" />
+                </span>
+              </div>
+              <div className="mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                <span className="text-2xl font-extrabold leading-tight text-emerald-700 sm:text-3xl">
+                  <AnimatedNumber value={summary.total_collected_amount} format={money} />
+                </span>
+                <span className="text-sm text-ink-muted tabular-nums">/ {money(summary.total_agreed_revenue)}</span>
+              </div>
+              <div className="mt-2 h-2 overflow-hidden rounded-full bg-sage" aria-hidden="true">
+                <motion.div
+                  initial={{ scaleX: 0 }}
+                  animate={{ scaleX: Math.min(1, collectedPct / 100) }}
+                  transition={{ duration: 0.85, ease: EASE_OUT_EXPO }}
+                  style={{ transformOrigin: "left center" }}
+                  className="h-full w-full rounded-full bg-brand"
+                />
+              </div>
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs sm:text-sm">
+                <span className="font-semibold text-danger tabular-nums">
+                  Kalan alacak <AnimatedNumber value={summary.total_remaining_amount} format={money} />
+                </span>
+                <span className="text-ink-muted tabular-nums">{summary.active_sales_count} satış kaydı</span>
+              </div>
+            </Link>
+          </SpotlightCard>
+        </StaggerItem>
+      </StaggerGroup>
 
       <div className="grid min-w-0 gap-4 sm:gap-5 xl:grid-cols-12">
         <section className="ui-card flex h-[clamp(22rem,52dvh,34rem)] min-w-0 flex-col overflow-hidden xl:col-span-7">

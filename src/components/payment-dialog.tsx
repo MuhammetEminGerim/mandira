@@ -1,8 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { usePanel } from "@/components/panel-context";
 import { useFeedback } from "@/components/feedback";
+import {
+  AnimatedModal,
+  MorphingButton,
+  RollingNumber,
+} from "@/components/motion-primitives";
 import { dayInTurkey, formatCurrency, formatPriceInput, parsePriceInput, PAYMENT_METHOD_LABELS } from "@/lib/format";
 import type { Payment, SaleWithDetails } from "@/types/mandira";
 
@@ -15,22 +20,18 @@ export function PaymentDialog({ sale, payment, deleting = false, onClose, onSave
 }) {
   const { user } = usePanel();
   const { toast } = useFeedback();
-  const dialog = useRef<HTMLDialogElement>(null);
   const sending = useRef(false);
   const today = dayInTurkey.format(new Date());
   const [paidDate, setPaidDate] = useState(() => payment ? dayInTurkey.format(new Date(payment.paid_at)) : today);
   const [value, setValue] = useState(payment ? formatPriceInput(payment.amount) : "");
   const [method, setMethod] = useState<string>(payment?.payment_method ?? "");
   const [saving, setSaving] = useState(false);
+  const [savedOk, setSavedOk] = useState(false);
   const [error, setError] = useState("");
   const amount = parsePriceInput(value);
   const maximum = sale.remaining_amount + (payment?.amount ?? 0);
   const balance = maximum - (deleting ? 0 : amount);
   const valid = !!user && (deleting || (amount > 0 && balance >= 0 && !!method && !!paidDate && paidDate <= today));
-
-  useEffect(() => {
-    dialog.current?.showModal();
-  }, []);
 
   async function save(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -60,6 +61,9 @@ export function PaymentDialog({ sale, payment, deleting = false, onClose, onSave
       const remaining = result.sale.remaining_amount;
       const message = sale.customer.full_name + " · " + (deleting ? "Tahsilat silindi. " : payment ? "Tahsilat güncellendi. " : formatCurrency(amount) + " kaydedildi. ") +
         (remaining === 0 ? "Borç kapandı." : "Kalan " + formatCurrency(remaining));
+      setSaving(false);
+      setSavedOk(true);
+      await new Promise((r) => window.setTimeout(r, 520));
       toast(message);
       onSaved(message);
     } catch (err) {
@@ -70,10 +74,15 @@ export function PaymentDialog({ sale, payment, deleting = false, onClose, onSave
   }
 
   return (
-    <dialog ref={dialog} aria-labelledby="payment-title" onClose={(e) => { e.stopPropagation(); onClose(); }}
-      onCancel={(event) => { if (sending.current) event.preventDefault(); }}
-      className="ui-sheet m-0 mt-auto max-h-[94dvh] w-full max-w-none overflow-y-auto overscroll-contain rounded-t-3xl bg-white pb-[env(safe-area-inset-bottom)] text-ink shadow-xl backdrop:bg-black/50 sm:m-auto sm:max-h-[92dvh] sm:w-[94vw] sm:max-w-md sm:rounded-2xl">
-      <form onSubmit={save} className="space-y-3 p-4 sm:space-y-4 sm:p-6">
+    <AnimatedModal
+      open
+      onClose={onClose}
+      labelledBy="payment-title"
+      dismissDisabled={saving || savedOk}
+      maxWidthClass="sm:w-[94vw] sm:max-w-md"
+    >
+      <form onSubmit={save} className="space-y-3 p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:space-y-4 sm:p-6">
+        <div aria-hidden="true" className="mx-auto -mt-1 mb-1 h-1.5 w-10 rounded-full bg-line sm:hidden" />
         <header>
           <h2 id="payment-title" className="text-xl font-extrabold">{deleting ? "Ödemeyi silmek istiyor musunuz?" : payment ? "Ödemeyi Düzenle" : "Ödeme Ekle"}</h2>
           <p className="mt-2 font-bold">{sale.customer.full_name}</p>
@@ -85,7 +94,14 @@ export function PaymentDialog({ sale, payment, deleting = false, onClose, onSave
           </p>
         </header>
         <div className="flex items-center justify-between rounded-xl bg-line-soft px-3 py-2 text-sm">
-          Kalan borç <strong className="text-lg tabular-nums">{formatCurrency(sale.remaining_amount)}</strong>
+          <span>{amount > 0 && !deleting && balance >= 0 ? "Ödeme sonrası kalan" : "Kalan borç"}</span>
+          <strong className={`text-lg tabular-nums ${balance === 0 && !deleting ? "text-emerald-700" : ""}`}>
+            <RollingNumber
+              value={deleting ? sale.remaining_amount : balance >= 0 ? balance : sale.remaining_amount}
+              currency
+              animateOnMount={false}
+            />
+          </strong>
         </div>
         {payment && !deleting && <p className="text-sm font-medium">Önceki tutar {formatCurrency(payment.amount)}</p>}
         {deleting ? (
@@ -97,10 +113,10 @@ export function PaymentDialog({ sale, payment, deleting = false, onClose, onSave
         <div>
           <div className="mb-1 flex items-center justify-between gap-2 text-sm font-semibold">
             <label htmlFor="paid-now">Alınan tutar (TL)</label>
-            <button type="button" disabled={saving} onClick={() => setValue(formatPriceInput(maximum))}
+            <button type="button" disabled={saving || savedOk} onClick={() => setValue(formatPriceInput(maximum))}
               className="ui-press py-1 text-brand underline underline-offset-2">Kalanın tamamı</button>
           </div>
-          <input id="paid-now" autoFocus required inputMode="numeric" autoComplete="off" disabled={saving}
+          <input id="paid-now" autoFocus required inputMode="numeric" autoComplete="off" disabled={saving || savedOk}
             className="w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-xl font-bold tabular-nums focus:outline-brand"
             placeholder="0" value={value}
             onPaste={(event) => {
@@ -130,13 +146,13 @@ export function PaymentDialog({ sale, payment, deleting = false, onClose, onSave
               (balance === 0 ? "Bu ödemeyle borç kapanacak." : "Ödeme sonrası kalan " + formatCurrency(balance))}
           </p>
         </div>
-        <fieldset disabled={saving}>
+        <fieldset disabled={saving || savedOk}>
           <legend className="mb-2 text-sm font-semibold">Ödeme yöntemi</legend>
           <div className="grid grid-cols-3 gap-2">
             {Object.entries(PAYMENT_METHOD_LABELS).map(([key, label]) => (
               <button type="button" key={key} aria-pressed={method === key} onClick={() => setMethod(key)}
-                className={`rounded-lg border px-1 py-2.5 text-xs font-semibold sm:text-sm ${method === key
-                  ? "border-brand bg-brand text-white" : "border-[#C6D2CB] hover:bg-line-soft"}`}>
+                className={`ui-press rounded-lg border px-1 py-2.5 text-xs font-semibold transition-colors sm:text-sm ${method === key
+                  ? "border-brand bg-brand text-white shadow-xs" : "border-[#C6D2CB] hover:bg-line-soft"}`}>
                 {label}
               </button>
             ))}
@@ -144,26 +160,31 @@ export function PaymentDialog({ sale, payment, deleting = false, onClose, onSave
         </fieldset>
         <label className="block text-sm font-semibold">
           Tahsilat tarihi
-          <input type="date" required max={today} value={paidDate} disabled={saving}
+          <input type="date" required max={today} value={paidDate} disabled={saving || savedOk}
             onChange={e => { setPaidDate(e.target.value); setError(""); }}
             className="mt-1 block min-w-0 w-full rounded-xl border border-[#C6D2CB] px-3 py-2 font-normal tabular-nums focus:outline-brand" />
           {paidDate > today && <span className="text-xs text-red-700">Gelecek tarih seçilemez.</span>}
         </label>
-        <input name="note" defaultValue={payment?.note ?? ""} aria-label="Ödeme notu" disabled={saving} placeholder="Not (isteğe bağlı)" maxLength={250}
+        <input name="note" defaultValue={payment?.note ?? ""} aria-label="Ödeme notu" disabled={saving || savedOk} placeholder="Not (isteğe bağlı)" maxLength={250}
           className="w-full rounded-xl border border-[#C6D2CB] px-3 py-2 text-sm" />
         </>}
         <p className="text-xs text-ink-muted">İşlemi yapan {user?.display_name}</p>
-        {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+        {error && <p role="alert" className="ui-shake text-sm text-red-700">{error}</p>}
         <div className="flex gap-2">
-          <button type="button" disabled={saving} onClick={() => dialog.current?.close()}
+          <button type="button" disabled={saving || savedOk} onClick={onClose}
             className="ui-press rounded-xl border border-line px-4 py-3 text-sm font-semibold">Vazgeç</button>
-          <button type="submit" disabled={!valid || saving}
-            className={"flex-1 rounded-xl py-3 text-sm font-bold text-white disabled:opacity-50 " + (deleting ? "bg-red-700" : "bg-brand")}>
-            {saving ? "Kaydediliyor…" : deleting ? "Ödemeyi Sil" : payment ? "Değişikliği Kaydet" : "Ödemeyi Kaydet"}
-          </button>
+          <MorphingButton
+            type="submit"
+            disabled={!valid}
+            status={savedOk ? "success" : saving ? "loading" : "idle"}
+            idleLabel={deleting ? "Ödemeyi Sil" : payment ? "Değişikliği Kaydet" : "Ödemeyi Kaydet"}
+            loadingLabel="Kaydediliyor…"
+            successLabel={deleting ? "Silindi" : "Ödeme Alındı"}
+            className={"flex-1 rounded-xl py-3 text-sm font-bold text-white disabled:opacity-50 " + (deleting ? "bg-red-700" : "bg-brand hover:bg-brand-hover")}
+          />
         </div>
       </form>
-    </dialog>
+    </AnimatedModal>
   );
 }
 

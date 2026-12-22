@@ -3,6 +3,7 @@
 import { Fragment, Suspense, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { AnimatePresence, motion } from "motion/react";
 import {
   Beef,
   Camera,
@@ -18,6 +19,12 @@ import {
 } from "lucide-react";
 import { usePanel } from "@/components/panel-context";
 import { useFeedback } from "@/components/feedback";
+import {
+  AnimatedModal,
+  MorphingButton,
+  SPRING_SNAPPY,
+  SpotlightCard,
+} from "@/components/motion-primitives";
 import { Badge, Button, Collapse, EmptyState, ListSkeleton, PhotoSlider, SegmentedControl, Skeleton, buttonClass } from "@/components/ui";
 import { AnimalSales, AnimalDetails, AnimalWarnings, ShareMeter } from "@/components/animal-details";
 import { AnimalFilters, initialFilters, selectAnimals } from "@/components/animal-filters";
@@ -384,16 +391,25 @@ function KurbanliklarContent() {
         </div>
       ) : (
         <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {filteredAnimals.map((animal, index) => {
-            const shared = animal.sale_mode === "hisseli";
-            const status = animalStatus(animal);
-            const expanded = expandedId === animal.id && animal.active_sales_count > 0;
-            return (
-              <article
-                key={animal.id}
-                style={{ animationDelay: Math.min(index, 8) * 30 + "ms" }}
-                className="ui-card ui-card-hover ui-enter flex min-w-0 flex-col overflow-hidden"
-              >
+          <AnimatePresence mode="popLayout">
+            {filteredAnimals.map((animal, index) => {
+              const shared = animal.sale_mode === "hisseli";
+              const status = animalStatus(animal);
+              const expanded = expandedId === animal.id && animal.active_sales_count > 0;
+              return (
+                <motion.div
+                  key={animal.id}
+                  layout
+                  initial={{ opacity: 0, y: 12, scale: 0.98 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.95 }}
+                  transition={{ ...SPRING_SNAPPY, delay: Math.min(index, 6) * 0.025 }}
+                >
+                  <SpotlightCard
+                    tone={shared ? "share" : "earth"}
+                    className="ui-card ui-card-hover flex min-w-0 flex-col overflow-hidden"
+                  >
+                    <article className="flex min-w-0 flex-col">
                 <PhotoSlider
                   photos={photosOf(animal)}
                   alt={"Küpe " + animal.ear_tag_no}
@@ -472,21 +488,24 @@ function KurbanliklarContent() {
                     <div className="px-3 pb-3"><AnimalSales animal={animal}/></div>
                   </Collapse>
                 )}
-              </article>
-            );
-          })}
+                    </article>
+                  </SpotlightCard>
+                </motion.div>
+              );
+            })}
+          </AnimatePresence>
         </div>
       )}
 
-      {modalOpen ? (
-        <div
-          className="ui-backdrop fixed inset-0 z-50 flex items-end justify-center bg-black/45 p-0 sm:items-center sm:p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="animal-form-title"
-        >
-          <div className="ui-sheet max-h-[94dvh] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-t-3xl border border-line bg-white p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-xl sm:max-h-[92dvh] sm:rounded-2xl sm:p-6">
-            <div aria-hidden="true" className="mx-auto -mt-1 mb-3 h-1.5 w-10 rounded-full bg-line sm:hidden" />
+      <AnimatedModal
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        labelledBy="animal-form-title"
+        dismissDisabled={photoBusy || saving}
+        maxWidthClass="sm:max-w-2xl"
+      >
+        <div className="p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:p-6">
+          <div aria-hidden="true" className="mx-auto -mt-1 mb-3 h-1.5 w-10 rounded-full bg-line sm:hidden" />
             <div className="flex items-center justify-between border-b border-line pb-4">
               <h2 id="animal-form-title" className="text-lg font-extrabold text-[#111915]">
                 {form.id ? "Hayvan Bilgilerini Düzenle" : "Yeni Hayvan Kaydı"}
@@ -807,14 +826,18 @@ function KurbanliklarContent() {
                 >
                   Vazgeç
                 </button>
-                <Button type="submit" variant="primary" loading={saving} disabled={photoBusy}>
-                  {saving ? "Kaydediliyor..." : "Kurbanlığı Kaydet"}
-                </Button>
+                <MorphingButton
+                  type="submit"
+                  disabled={photoBusy}
+                  status={saving ? "loading" : "idle"}
+                  idleLabel="Kurbanlığı Kaydet"
+                  loadingLabel="Kaydediliyor..."
+                  className={buttonClass("primary")}
+                />
               </div>
             </form>
-          </div>
         </div>
-      ) : null}
+      </AnimatedModal>
     </div>
   );
 }

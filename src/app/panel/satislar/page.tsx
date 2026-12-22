@@ -30,7 +30,8 @@ import {
 import { PriceInput } from "@/components/price-input";
 import { usePanel } from "@/components/panel-context";
 import { useFeedback } from "@/components/feedback";
-import { Button, ListSkeleton, Skeleton, StepTitle } from "@/components/ui";
+import { MorphingButton, PulseDot } from "@/components/motion-primitives";
+import { Button, ListSkeleton, Skeleton, StepTitle, buttonClass } from "@/components/ui";
 import { SignaturePad } from "@/components/signature-pad";
 import {
   buildCustomerWhatsAppLink,
@@ -135,7 +136,7 @@ function SaleSchedule({ sale }: { sale: SaleWithDetails }) {
   if (sale.sale_status === "iptal") return <span className="text-sm text-red-700">İptal edildi</span>;
   if (!sale.animal) return (
     <span className="inline-flex items-center gap-2 rounded-lg bg-amber-100 px-2.5 py-1.5 text-sm font-bold text-amber-950">
-      <span className="size-2 shrink-0 rounded-full bg-amber-600" />Atama bekliyor
+      <PulseDot tone="pending" className="!size-2" />Atama bekliyor
     </span>
   );
   if (sale.delivery_type === "canli_teslim") return <span>Kesimsiz</span>;
@@ -201,6 +202,7 @@ function SatislarContent() {
     null
   );
   const [savingSale, setSavingSale] = useState(false);
+  const [savedSaleOk, setSavedSaleOk] = useState(false);
   const [saleError, setSaleError] = useState<string | null>(null);
   const [createdSale, setCreatedSale] = useState<SaleWithDetails | null>(null);
   const [createdAppended, setCreatedAppended] = useState(false);
@@ -620,6 +622,10 @@ function SatislarContent() {
       const existedBefore =
         snapshot?.sales.some((s) => s.id === data.sale?.id) ?? false;
       await refresh();
+      setSavingSale(false);
+      setSavedSaleOk(true);
+      await new Promise((r) => window.setTimeout(r, 420));
+      setSavedSaleOk(false);
       setCreatedAppended(existedBefore);
       setCreatedSale(data.sale);
     } catch (err) {
@@ -1711,14 +1717,15 @@ function SatislarContent() {
                   <Button type="button" variant="secondary" onClick={() => setCreateOpen(false)}>
                     Vazgeç
                   </Button>
-                  <Button
+                  <MorphingButton
                     type="submit"
-                    variant="primary"
-                    loading={savingSale}
+                    status={savedSaleOk ? "success" : savingSale ? "loading" : "idle"}
                     disabled={saleType === "tam" ? !selectedAnimal : !shareTierPrice}
-                  >
-                    {savingSale ? "Kaydediliyor..." : "Satışı Kaydet ve Belge Üret"}
-                  </Button>
+                    idleLabel="Satışı Kaydet ve Belge Üret"
+                    loadingLabel="Kaydediliyor..."
+                    successLabel="Satış Kaydedildi"
+                    className={buttonClass("primary")}
+                  />
                 </div>
               </form>
             )}

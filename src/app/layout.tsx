@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans } from "next/font/google";
+import { AppMotionProvider } from "@/components/motion-primitives";
 import "./globals.css";
 
 const plusJakartaSans = Plus_Jakarta_Sans({
@@ -34,7 +35,7 @@ export default function RootLayout({
   return (
     <html lang="tr" className={plusJakartaSans.variable}>
       <body className="min-h-screen bg-[#F6F8F7] text-[#111915] font-sans antialiased selection:bg-[#14532D] selection:text-white">
-        {children}
+        <AppMotionProvider>{children}</AppMotionProvider>
       </body>
     </html>
   );

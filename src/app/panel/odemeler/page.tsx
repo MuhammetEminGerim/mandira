@@ -1,9 +1,18 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
 import { Banknote, CreditCard, Landmark, Beef, ChevronDown, Wallet, PieChart, RefreshCw, Search } from "lucide-react";
 import { PaymentActions, PaymentDialog } from "@/components/payment-dialog";
 import { usePanel } from "@/components/panel-context";
+import {
+  EASE_OUT_EXPO,
+  RollingNumber,
+  SPRING_SNAPPY,
+  SpotlightCard,
+  StaggerGroup,
+  StaggerItem,
+} from "@/components/motion-primitives";
 import { ListSkeleton } from "@/components/ui";
 import {
   dayInTurkey, formatCurrency, formatDateTR, formatDateTimeTR, formatPhoneTR,
@@ -76,14 +85,22 @@ function CollectionBreakdown({ sales, paid }: { sales: SaleWithDetails[]; paid: 
     <section aria-labelledby="collection-methods" className="ui-card px-4 py-3 sm:px-5 sm:py-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 id="collection-methods" className="text-sm font-bold text-ink">Tahsilat dağılımı</h2>
-        <div role="group" aria-label="Tahsilat tarihi" className="flex w-full rounded-xl bg-line-soft p-1 sm:w-auto">
+        <div role="group" aria-label="Tahsilat tarihi" className="relative flex w-full rounded-xl bg-line-soft p-1 sm:w-auto">
           {([["all", "Tüm zamanlar"], ["today", "Bugün"], ["range", "Tarih aralığı"]] as const).map(([id, label]) => (
             <button key={id} type="button" aria-pressed={period === id}
               onClick={() => {
                 setToday(dayInTurkey.format(new Date()));
                 setPeriod(id);
               }}
-              className="ui-press flex-1 whitespace-nowrap rounded-lg px-2 py-2 text-xs font-semibold text-ink-muted aria-pressed:bg-white aria-pressed:text-brand aria-pressed:shadow-sm sm:px-4">
+              className="ui-press relative z-10 flex-1 whitespace-nowrap rounded-lg px-2 py-2 text-xs font-semibold text-ink-muted transition-colors aria-pressed:text-brand sm:px-4">
+              {period === id ? (
+                <motion.span
+                  layoutId="payments-period-pill"
+                  transition={SPRING_SNAPPY}
+                  aria-hidden="true"
+                  className="absolute inset-0 -z-10 rounded-lg bg-white shadow-sm"
+                />
+              ) : null}
               {label}
             </button>
           ))}
@@ -112,7 +129,12 @@ function CollectionBreakdown({ sales, paid }: { sales: SaleWithDetails[]; paid: 
         )}
         <div aria-hidden="true" className="mt-3 flex h-2 overflow-hidden rounded-full bg-line-soft">
           {breakdown.map(({ key, bar, percent }) => (
-            <div key={key} className={bar} style={{ width: percent + "%" }} />
+            <motion.div
+              key={key}
+              animate={{ width: `${percent}%` }}
+              transition={{ duration: 0.55, ease: EASE_OUT_EXPO }}
+              className={bar}
+            />
           ))}
         </div>
       <div className="mt-3 grid gap-1 md:grid-cols-3 md:gap-3">
@@ -317,38 +339,94 @@ export default function PaymentsPage() {
             void refresh();
           }} />
       )}
-      {notice && (
-        <div role="status" className="fixed inset-x-4 top-20 z-40 mx-auto flex max-w-lg items-center justify-between gap-4 rounded-xl bg-brand px-4 py-3 text-sm font-semibold text-white shadow-lg">
-          {notice}
-          <button type="button" className="ui-press underline" onClick={() => setNotice("")}>Kapat</button>
-        </div>
-      )}
+      <AnimatePresence>
+        {notice ? (
+          <motion.div
+            key="payment-notice"
+            initial={{ opacity: 0, y: -14, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -10, scale: 0.96 }}
+            transition={SPRING_SNAPPY}
+            role="status"
+            className="fixed inset-x-4 top-20 z-40 mx-auto flex max-w-lg items-center justify-between gap-4 rounded-xl bg-brand px-4 py-3 text-sm font-semibold text-white shadow-xl"
+          >
+            <span>{notice}</span>
+            <button type="button" className="ui-press underline" onClick={() => setNotice("")}>Kapat</button>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
       {error && <p role="alert" className="text-red-700">{error}</p>}
-      <div className="grid grid-cols-[1fr_1.4fr_1fr] gap-1 rounded-xl bg-[#E5EEE8] p-1 sm:max-w-xl">
-        {([["all", "Tümü", Wallet], ["tam", "Tam Kurban", Beef], ["hisse", "Hisse", PieChart]] as const).map(([id, label, Icon]) => (
-          <button key={id} type="button" aria-pressed={type === id}
-            onClick={() => { setType(id); setStatus(""); setTier(""); setSearch(""); }}
-            className={`flex items-center justify-center gap-1 rounded-lg px-1 py-3 text-xs font-bold sm:gap-2 sm:text-sm ${type === id
-              ? id !== "hisse" ? "bg-brand text-white" : "bg-share text-white"
-              : "text-ink-muted hover:bg-white/70"}`}>
-            <Icon className="hidden size-4 sm:block" />{label} ({id === "all" ? active.length : active.filter((s) => s.sale_type === id).length})
-          </button>
-        ))}
+      <div className="relative grid grid-cols-[1fr_1.4fr_1fr] gap-1 rounded-xl bg-[#E5EEE8] p-1 sm:max-w-xl">
+        {([["all", "Tümü", Wallet], ["tam", "Tam Kurban", Beef], ["hisse", "Hisse", PieChart]] as const).map(([id, label, Icon]) => {
+          const activeTab = type === id;
+          return (
+            <button key={id} type="button" aria-pressed={activeTab}
+              onClick={() => { setType(id); setStatus(""); setTier(""); setSearch(""); }}
+              className={`ui-press relative z-10 flex items-center justify-center gap-1 rounded-lg px-1 py-3 text-xs font-bold transition-colors sm:gap-2 sm:text-sm ${
+                activeTab ? "text-white" : "text-ink-muted hover:text-ink"
+              }`}>
+              {activeTab ? (
+                <motion.span
+                  layoutId="payments-type-pill"
+                  transition={SPRING_SNAPPY}
+                  aria-hidden="true"
+                  className={`absolute inset-0 -z-10 rounded-lg shadow-xs ${id === "hisse" ? "bg-share" : "bg-brand"}`}
+                />
+              ) : null}
+              <Icon className="hidden size-4 sm:block" />{label} ({id === "all" ? active.length : active.filter((s) => s.sale_type === id).length})
+            </button>
+          );
+        })}
       </div>
-      <section aria-label="Seçili kayıtların toplamları" className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      <StaggerGroup
+        stagger={0.05}
+        className="grid grid-cols-2 gap-3 xl:grid-cols-4"
+      >
         {[
-          [status || query || tier ? "Filtrelenen satışlar" : "Toplam satış", formatCurrency(agreed), rows.length + " satış kaydı", "text-ink"],
-          ["Tahsil edilen", formatCurrency(paid), "%" + rate + " tahsilat", "text-emerald-800"],
-          ["Kalan alacak", formatCurrency(remaining), debtors + " müşteride bakiye", "text-red-800"],
-          ["Ödemesi tamamlanan", rows.filter((s) => !s.remaining_amount).length, "satış kaydı", "text-ink"],
-        ].map(([title, value, caption, color]) => (
-          <div key={title} className="ui-card p-3 sm:p-5">
-            <div className="text-sm text-ink-muted">{title}</div>
-            <div className={`my-1 text-lg font-extrabold tabular-nums sm:text-2xl ${color}`}>{value}</div>
-            <div className="text-xs text-ink-muted">{caption}</div>
-          </div>
+          {
+            title: status || query || tier ? "Filtrelenen satışlar" : "Toplam satış",
+            numeric: agreed,
+            isCurrency: true,
+            caption: rows.length + " satış kaydı",
+            color: "text-ink",
+            tone: "neutral" as const,
+          },
+          {
+            title: "Tahsil edilen",
+            numeric: paid,
+            isCurrency: true,
+            caption: "%" + rate + " tahsilat",
+            color: "text-emerald-800",
+            tone: "brand" as const,
+          },
+          {
+            title: "Kalan alacak",
+            numeric: remaining,
+            isCurrency: true,
+            caption: debtors + " müşteride bakiye",
+            color: "text-red-800",
+            tone: "pending" as const,
+          },
+          {
+            title: "Ödemesi tamamlanan",
+            numeric: rows.filter((s) => !s.remaining_amount).length,
+            isCurrency: false,
+            caption: "satış kaydı",
+            color: "text-ink",
+            tone: "earth" as const,
+          },
+        ].map((card) => (
+          <StaggerItem key={card.title}>
+            <SpotlightCard tone={card.tone} className="ui-card ui-card-hover h-full p-3 sm:p-5">
+              <div className="text-sm text-ink-muted">{card.title}</div>
+              <div className={`my-1 text-lg font-extrabold tabular-nums sm:text-2xl ${card.color}`}>
+                <RollingNumber value={card.numeric} currency={card.isCurrency} />
+              </div>
+              <div className="text-xs text-ink-muted">{card.caption}</div>
+            </SpotlightCard>
+          </StaggerItem>
         ))}
-      </section>
+      </StaggerGroup>
       <CollectionBreakdown sales={rows} paid={paid} />
       <section className="overflow-hidden ui-card">
         <div className="space-y-3 p-4">

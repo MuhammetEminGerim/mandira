@@ -21,6 +21,7 @@ import {
   X,
 } from "lucide-react";
 import { SignaturePad } from "@/components/signature-pad";
+import { BlurReveal, MorphingButton } from "@/components/motion-primitives";
 import { buttonClass, Skeleton } from "@/components/ui";
 import {
   buildCustomerWhatsAppLink,
@@ -328,35 +329,42 @@ export default function BelgePage() {
   return (
     <div className="print-wrapper min-h-screen bg-page px-3 py-4 sm:px-6 sm:py-6">
       {/* İşlem çubuğu (Yazdırırken ve PDF alırken gizlenir) */}
-      <div className="no-print mx-auto mb-4 flex max-w-[820px] flex-wrap items-center justify-between gap-2 rounded-2xl border border-line bg-white p-2.5 shadow-xs sm:p-3">
-        <Link href="/panel/satislar" className={buttonClass("ghost", "sm")}>
-          <ArrowLeft className="h-4 w-4" />
-          Panele Dön
-        </Link>
+      <BlurReveal y={-8} className="no-print mx-auto mb-4 max-w-[820px]">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-line bg-white p-2.5 shadow-xs sm:p-3">
+          <Link href="/panel/satislar" className={buttonClass("ghost", "sm")}>
+            <ArrowLeft className="h-4 w-4" />
+            Panele Dön
+          </Link>
 
-        <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
-          <button type="button" onClick={() => setSignModalOpen(true)} className={buttonClass("secondary", "sm")}>
-            <PenLine className="h-4 w-4 text-brand" />
-            Müşteri İmzası
-          </button>
-          <button type="button" onClick={() => window.print()} className={buttonClass("secondary", "sm")}>
-            <Printer className="h-4 w-4 text-brand" />
-            Yazdır
-          </button>
-          <button type="button" disabled={pdfBusy} onClick={handleNativeShare} className={buttonClass("soft", "sm")}>
-            <Share2 className="h-4 w-4" />
-            Paylaş
-          </button>
-          <a href={waUrl} target="_blank" rel="noreferrer" className={buttonClass("soft", "sm")}>
-            <MessageCircle className="h-4 w-4" />
-            WhatsApp
-          </a>
-          <button type="button" disabled={pdfBusy} onClick={handleDownloadPdf} className={buttonClass("primary", "sm") + " col-span-2"}>
-            <Download className="h-4 w-4" />
-            {pdfBusy ? "PDF Hazırlanıyor..." : "PDF İndir"}
-          </button>
+          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
+            <button type="button" onClick={() => setSignModalOpen(true)} className={buttonClass("secondary", "sm")}>
+              <PenLine className="h-4 w-4 text-brand" />
+              Müşteri İmzası
+            </button>
+            <button type="button" onClick={() => window.print()} className={buttonClass("secondary", "sm")}>
+              <Printer className="h-4 w-4 text-brand" />
+              Yazdır
+            </button>
+            <button type="button" disabled={pdfBusy} onClick={handleNativeShare} className={buttonClass("soft", "sm")}>
+              <Share2 className="h-4 w-4" />
+              Paylaş
+            </button>
+            <a href={waUrl} target="_blank" rel="noreferrer" className={buttonClass("soft", "sm")}>
+              <MessageCircle className="h-4 w-4" />
+              WhatsApp
+            </a>
+            <MorphingButton
+              type="button"
+              status={pdfBusy ? "loading" : "idle"}
+              onClick={handleDownloadPdf}
+              idleIcon={<Download className="h-4 w-4" />}
+              idleLabel="PDF İndir"
+              loadingLabel="PDF Hazırlanıyor..."
+              className={buttonClass("primary", "sm") + " col-span-2"}
+            />
+          </div>
         </div>
-      </div>
+      </BlurReveal>
 
       {/* Telefon özeti: küçültülmüş A4 belgede yazılar küçük kaldığı için en önemli bilgiler okunaklı gösterilir */}
       <section className="no-print mx-auto mb-3 max-w-[820px] space-y-2.5 sm:hidden" aria-label="Belge özeti">

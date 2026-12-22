@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
+import { motion } from "motion/react";
 import { ChevronLeft, ChevronRight, ImageOff, Loader2 } from "lucide-react";
+import { RollingNumber, SPRING_SNAPPY } from "@/components/motion-primitives";
 
 /* Yörükhan ortak arayüz parçaları. Renkler globals.css'teki @theme'den gelir. */
 
@@ -95,42 +97,22 @@ function prefersReducedMotion() {
   return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-/** Değer değişince eski sayıdan yenisine akıcı geçer (ör. tahsilat sonrası bakiye). */
+/** Değer değişince ve ilk açılışta rakam rakam dönerek (odometer) akıcı geçer. */
 export function AnimatedNumber({
   value,
-  format = (n) => Math.round(n).toLocaleString("tr-TR"),
-  duration = 600,
+  format,
+  currency,
 }: {
   value: number;
   format?: (n: number) => string;
+  currency?: boolean;
   duration?: number;
 }) {
-  const [shown, setShown] = useState(value);
-  const from = useRef(value);
-  useEffect(() => {
-    const start = from.current;
-    if (start === value || prefersReducedMotion()) {
-      from.current = value;
-      setShown(value);
-      return;
-    }
-    let frame = 0;
-    const t0 = performance.now();
-    const tick = (now: number) => {
-      const p = Math.min(1, (now - t0) / duration);
-      const eased = 1 - Math.pow(1 - p, 3);
-      const next = start + (value - start) * eased;
-      from.current = next;
-      setShown(next);
-      if (p < 1) frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [value, duration]);
-  return <span className="tabular-nums">{format(shown)}</span>;
+  const isCurrency = currency ?? (format ? format(1000).includes("₺") : false);
+  return <RollingNumber value={value} currency={isCurrency} />;
 }
 
-/** Aktif seçeneğin arkasındaki zemin kayarak hareket eder. */
+/** Aktif seçeneğin arkasındaki zemin spring (layoutId) fiziğiyle kayarak hareket eder. */
 export function SegmentedControl<T extends string>({
   options,
   value,
@@ -144,43 +126,35 @@ export function SegmentedControl<T extends string>({
   label: string;
   className?: string;
 }) {
-  const wrap = useRef<HTMLDivElement>(null);
-  const [pill, setPill] = useState<{ left: number; width: number } | null>(null);
-  useLayoutEffect(() => {
-    const measure = () => {
-      const el = wrap.current?.querySelector<HTMLElement>('[aria-pressed="true"]');
-      if (el) setPill({ left: el.offsetLeft, width: el.offsetWidth });
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    if (wrap.current) observer.observe(wrap.current);
-    return () => observer.disconnect();
-  }, [value]);
+  const groupId = useId();
   return (
     <div
-      ref={wrap}
       role="group"
       aria-label={label}
       className={"relative flex rounded-xl border border-line bg-white p-1 text-sm " + className}
     >
-      {pill ? (
-        <span
-          aria-hidden="true"
-          className="absolute inset-y-1 rounded-lg bg-sage transition-[left,width] duration-200 ease-out-soft"
-          style={{ left: pill.left, width: pill.width }}
-        />
-      ) : null}
-      {options.map((option) => (
-        <button
-          key={option.value}
-          type="button"
-          aria-pressed={option.value === value}
-          onClick={() => onChange(option.value)}
-          className="relative z-10 flex-1 rounded-lg px-3 py-1.5 font-semibold text-ink-muted transition-colors duration-150 aria-pressed:text-brand"
-        >
-          {option.label}
-        </button>
-      ))}
+      {options.map((option) => {
+        const active = option.value === value;
+        return (
+          <button
+            key={option.value}
+            type="button"
+            aria-pressed={active}
+            onClick={() => onChange(option.value)}
+            className="relative z-10 flex-1 rounded-lg px-3 py-1.5 font-semibold text-ink-muted transition-colors duration-150 aria-pressed:text-brand"
+          >
+            {active ? (
+              <motion.span
+                layoutId={`seg-pill-${groupId}`}
+                aria-hidden="true"
+                transition={SPRING_SNAPPY}
+                className="absolute inset-0 -z-10 rounded-lg bg-sage shadow-[inset_0_0_0_1px_rgba(20,83,45,0.12)]"
+              />
+            ) : null}
+            {option.label}
+          </button>
+        );
+      })}
     </div>
   );
 }

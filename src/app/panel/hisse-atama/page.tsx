@@ -3,9 +3,16 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { AnimatePresence, motion } from "motion/react";
 import { CheckCircle2, Clock, PieChart, Undo2 } from "lucide-react";
 import { usePanel } from "@/components/panel-context";
 import { useFeedback } from "@/components/feedback";
+import {
+  EASE_OUT_EXPO,
+  MorphingButton,
+  SPRING_SNAPPY,
+  SpotlightCard,
+} from "@/components/motion-primitives";
 import { ListSkeleton, StepTitle } from "@/components/ui";
 import { formatCurrency, formatPhoneTR } from "@/lib/format";
 import { calculateEstimatedSlaughterTime } from "@/lib/slaughter-schedule";
@@ -394,52 +401,61 @@ function HisseAtamaContent() {
               </div>
             ) : (
               <div className="space-y-2.5">
-                {pendingGroups.map((group) => {
-                  const active =
-                    group.customer.id === effectiveSelectedCustomerId;
-                  return (
-                    <button
-                      key={group.customer.id}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => {
-                        setDismissedUrlSaleId(urlSaleId);
-                        setSelectedCustomerId(
-                          active ? null : group.customer.id
-                        );
-                        setMessage(null);
-                      }}
-                      className={`ui-press w-full rounded-2xl border p-3.5 text-left transition-colors duration-150 ${
-                        active
-                          ? "border-share bg-share-soft ring-1 ring-share/20"
-                          : "border-line bg-white hover:bg-page"
-                      }`}
-                    >
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0">
-                          <div className="truncate font-bold text-ink">
-                            {group.customer.full_name}
+                <AnimatePresence mode="popLayout" initial={false}>
+                  {pendingGroups.map((group) => {
+                    const active =
+                      group.customer.id === effectiveSelectedCustomerId;
+                    return (
+                      <motion.button
+                        key={group.customer.id}
+                        layout
+                        initial={{ opacity: 0, y: 10, scale: 0.97 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        exit={{ opacity: 0, x: 28, scale: 0.94 }}
+                        transition={SPRING_SNAPPY}
+                        whileHover={{ x: 2 }}
+                        whileTap={{ scale: 0.985 }}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => {
+                          setDismissedUrlSaleId(urlSaleId);
+                          setSelectedCustomerId(
+                            active ? null : group.customer.id
+                          );
+                          setMessage(null);
+                        }}
+                        className={`w-full rounded-2xl border p-3.5 text-left transition-colors duration-150 ${
+                          active
+                            ? "border-share bg-share-soft ring-1 ring-share/20 shadow-sm"
+                            : "border-line bg-white hover:bg-page"
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <div className="truncate font-bold text-ink">
+                              {group.customer.full_name}
+                            </div>
+                            <div className="text-xs text-ink-muted tabular-nums">
+                              {group.sales.length > 1
+                                ? `${group.sales.length} kayıt · `
+                                : `${group.sales[0].sale_code} · `}
+                              {formatPhoneTR(group.customer.phone)}
+                            </div>
                           </div>
-                          <div className="text-xs text-ink-muted tabular-nums">
-                            {group.sales.length > 1
-                              ? `${group.sales.length} kayıt · `
-                              : `${group.sales[0].sale_code} · `}
-                            {formatPhoneTR(group.customer.phone)}
+                          <span className="shrink-0 rounded-lg bg-share px-2.5 py-1 text-center text-sm font-extrabold text-white tabular-nums">
+                            {group.shareCount} Hisse
+                          </span>
+                        </div>
+                        {group.sales.length > 1 ? (
+                          <div className="mt-2 rounded-lg bg-white/70 px-2.5 py-1.5 text-[11px] font-medium text-share-ink">
+                            {group.sales.length} ayrı satış kaydı tek seferde
+                            atanacak
                           </div>
-                        </div>
-                        <span className="shrink-0 rounded-lg bg-share px-2.5 py-1 text-center text-sm font-extrabold text-white tabular-nums">
-                          {group.shareCount} Hisse
-                        </span>
-                      </div>
-                      {group.sales.length > 1 ? (
-                        <div className="mt-2 rounded-lg bg-white/70 px-2.5 py-1.5 text-[11px] font-medium text-share-ink">
-                          {group.sales.length} ayrı satış kaydı tek seferde
-                          atanacak
-                        </div>
-                      ) : null}
-                    </button>
-                  );
-                })}
+                        ) : null}
+                      </motion.button>
+                    );
+                  })}
+                </AnimatePresence>
               </div>
             )}
           </section>
@@ -593,11 +609,18 @@ function AnimalCard({
   const holderGroups = [...holderMap.values()];
 
   return (
-    <article
-      className={`scroll-mt-32 rounded-2xl border bg-white p-4 ${
-        fits ? "border-share ring-1 ring-share/20" : "border-line"
-      } ${highlighted ? "ring-2 ring-pending ring-offset-2" : ""}`}
+    <motion.div
+      layout
+      transition={SPRING_SNAPPY}
+      className="scroll-mt-32"
     >
+      <SpotlightCard
+        tone={full ? "brand" : "share"}
+        className={`rounded-2xl border bg-white p-4 transition-colors duration-200 ${
+          fits ? "border-share ring-1 ring-share/20" : "border-line"
+        } ${highlighted ? "ring-2 ring-pending ring-offset-2" : ""}`}
+      >
+        <article>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="flex flex-wrap items-center gap-2">
@@ -653,13 +676,21 @@ function AnimalCard({
       {/* Hisse doluluk kutuları */}
       <div className="mt-3 flex gap-1.5" aria-hidden>
         {cells.map((c, i) => (
-          <span
+          <motion.span
             key={i}
+            animate={{
+              scale: c.highlight ? [1, 1.06, 1] : 1,
+            }}
+            transition={
+              c.highlight
+                ? { repeat: Infinity, duration: 1.4, ease: "easeInOut" }
+                : { duration: 0.25, ease: EASE_OUT_EXPO }
+            }
             className={`h-2.5 flex-1 rounded-full transition-colors duration-300 ${
               c.filled
                 ? full ? "bg-brand" : "bg-share"
                 : c.highlight
-                  ? "bg-share/40"
+                  ? "bg-share/45"
                   : "bg-line-soft"
             }`}
           />
@@ -668,40 +699,47 @@ function AnimalCard({
 
       {holderGroups.length > 0 ? (
         <ul className="mt-3 divide-y divide-line-soft rounded-xl border border-line-soft">
-          {holderGroups.map((holder) => {
-            const canUnassign = holder.sales.every(
-              (sale) => sale.sale_type === "hisse"
-            );
-            return (
-              <li
-                key={holder.customer.id}
-                className="flex items-center justify-between gap-3 px-3 py-2 text-sm"
-              >
-                <div className="min-w-0">
-                  <span className="font-semibold text-ink">
-                    {holder.customer.full_name}
-                  </span>
-                  <span className="ml-1.5 text-xs text-ink-muted tabular-nums">
-                    {holder.shareCount} hisse
-                    {holder.sales.length > 1
-                      ? ` · ${holder.sales.length} kayıt`
-                      : ` · ${holder.sales[0].sale_code}`}
-                  </span>
-                </div>
-                {canUnassign ? (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => onUnassign(holder.sales)}
-                    className="ui-press inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-ink-muted hover:bg-line-soft hover:text-ink disabled:opacity-50"
-                  >
-                    <Undo2 className="h-3.5 w-3.5" />
-                    Çıkar
-                  </button>
-                ) : null}
-              </li>
-            );
-          })}
+          <AnimatePresence initial={false}>
+            {holderGroups.map((holder) => {
+              const canUnassign = holder.sales.every(
+                (sale) => sale.sale_type === "hisse"
+              );
+              return (
+                <motion.li
+                  key={holder.customer.id}
+                  layout
+                  initial={{ opacity: 0, y: -6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, x: -16 }}
+                  transition={SPRING_SNAPPY}
+                  className="flex items-center justify-between gap-3 px-3 py-2 text-sm"
+                >
+                  <div className="min-w-0">
+                    <span className="font-semibold text-ink">
+                      {holder.customer.full_name}
+                    </span>
+                    <span className="ml-1.5 text-xs text-ink-muted tabular-nums">
+                      {holder.shareCount} hisse
+                      {holder.sales.length > 1
+                        ? ` · ${holder.sales.length} kayıt`
+                        : ` · ${holder.sales[0].sale_code}`}
+                    </span>
+                  </div>
+                  {canUnassign ? (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => onUnassign(holder.sales)}
+                      className="ui-press inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-ink-muted hover:bg-line-soft hover:text-ink disabled:opacity-50"
+                    >
+                      <Undo2 className="h-3.5 w-3.5" />
+                      Çıkar
+                    </button>
+                  ) : null}
+                </motion.li>
+              );
+            })}
+          </AnimatePresence>
         </ul>
       ) : null}
 
@@ -714,18 +752,21 @@ function AnimalCard({
                 : `Yalnızca ${animal.available_shares} boş hisse var`}
             </span>
           ) : null}
-          <button
+          <MorphingButton
             type="button"
-            disabled={!fits || busy}
+            disabled={!fits}
+            status={busy ? "loading" : "idle"}
             onClick={() => onAssign(animal.id)}
-            className="ui-press inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-40 sm:w-auto sm:py-2"
-          >
-            <CheckCircle2 className="h-4 w-4" />
-            {busy ? "Atanıyor..." : `Buraya Ata (${selectedShareCount} hisse)`}
-          </button>
+            idleIcon={<CheckCircle2 className="h-4 w-4" />}
+            idleLabel={`Buraya Ata (${selectedShareCount} hisse)`}
+            loadingLabel="Atanıyor..."
+            className="w-full rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-hover disabled:opacity-40 sm:w-auto sm:py-2"
+          />
         </div>
       ) : null}
-    </article>
+        </article>
+      </SpotlightCard>
+    </motion.div>
   );
 }
 

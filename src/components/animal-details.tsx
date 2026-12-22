@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
 import { Download, Edit3, ImageOff, Maximize2, Plus, Share2, X } from "lucide-react";
 import { usePanel } from "@/components/panel-context";
+import { AnimatedModal, EASE_OUT_EXPO, SPRING_SNAPPY } from "@/components/motion-primitives";
 import { gaps, missing, photosOf, weightsOf } from "@/lib/animal-record";
 import { dayInTurkey, formatCurrency, formatDateTimeTR, formatPhoneTR, SPECIES_LABELS } from "@/lib/format";
 import { DELIVERY_TYPE_LABELS } from "@/lib/slaughter-schedule";
@@ -20,9 +22,19 @@ export function ShareMeter({ animal: a, large = false }: { animal: Animal; large
       <span className="text-ink-muted">{a.available_shares ? a.available_shares + " boş" : "Dolu"}</span>
     </div>}
     <div className="flex gap-1" aria-hidden="true">
-      {Array.from({length:a.total_shares}, (_,i) => <span key={i} className={"relative flex-1 overflow-hidden rounded-[3px] bg-line-soft " + (large ? "h-2.5" : "h-2")}>
-        {i < a.sold_shares && <span className={"ui-grow-x absolute inset-0 " + (full ? "bg-brand" : "bg-share")} style={{animationDelay: i * 60 + "ms"}}/>}
-      </span>)}
+      {Array.from({length:a.total_shares}, (_,i) => (
+        <span key={i} className={"relative flex-1 overflow-hidden rounded-[3px] bg-line-soft " + (large ? "h-2.5" : "h-2")}>
+          {i < a.sold_shares && (
+            <motion.span
+              initial={{ scaleX: 0 }}
+              animate={{ scaleX: 1 }}
+              transition={{ duration: 0.42, delay: i * 0.055, ease: EASE_OUT_EXPO }}
+              style={{ transformOrigin: "left center" }}
+              className={"absolute inset-0 " + (full ? "bg-brand" : "bg-share")}
+            />
+          )}
+        </span>
+      ))}
     </div>
     {large && <div className="flex items-center justify-between gap-2 text-sm tabular-nums">
       <strong>{a.sold_shares} / {a.total_shares} hisse dolu</strong>
@@ -202,54 +214,80 @@ export function AnimalSales({ animal: a }: { animal: Animal }) {
 
 export function AnimalDetails({ animal:a, close, edit }: {animal: Animal; close:()=>void; edit:()=>void}) {
   const {snapshot} = usePanel();
-  const ref = useRef<HTMLDialogElement>(null);
+  const tabScope = useId();
   const [tab,setTab] = useState(0);
-  useEffect(()=>{ref.current?.showModal();},[]);
   const sales = snapshot?.sales.filter(s=>s.animal_id===a.id && s.sale_status!=="iptal") ?? [];
   const ids = new Set([a.id,...sales.flatMap(s=>[s.id,...s.payments.map(p=>p.id)])]);
   const events = snapshot?.activity?.filter(e=> ids.has(e.source_id ?? e.id) ||
     e.detail.split(" · ").includes(a.ear_tag_no)) ?? [];
   const shared = a.sale_mode==="hisseli";
-  return <dialog ref={ref} aria-labelledby="animal-name" onClose={close}
-    onClick={e=>{if(e.target===e.currentTarget) ref.current?.close();}}
-    className="ui-sheet m-0 mt-auto max-h-[92dvh] w-full max-w-none overflow-hidden rounded-t-3xl bg-white text-ink shadow-xl backdrop:bg-black/45 sm:m-auto sm:w-[95vw] sm:max-w-3xl sm:rounded-2xl">
-    <div className="flex max-h-[92dvh] flex-col">
-      <header className="flex items-center gap-2 px-4 py-4 sm:px-6">
-        <div className="min-w-0 flex-1"><h2 id="animal-name" className="break-words text-lg font-extrabold">{a.ear_tag_no}</h2>
-          <p className="text-xs text-ink-muted">{SPECIES_LABELS[a.species]} · {a.breed} · {a.pen_no || "Padok girilmedi"}</p>
-        </div>
-        <button type="button" className={secondary} onClick={edit}><Edit3 className="size-4"/>Düzenle</button>
-        <button type="button" aria-label="Detayı kapat" onClick={()=>ref.current?.close()} className="ui-press p-2"><X className="size-5"/></button>
-      </header>
-      <nav className="flex shrink-0 gap-1 overflow-x-auto border-b border-line px-3" aria-label="Hayvan bilgileri">
-        {["Genel","Tartımlar","Satış ve kesim","Hareketler"].map((t,i)=>
-          <button type="button" key={t} aria-pressed={tab===i} onClick={()=>setTab(i)} className="ui-press whitespace-nowrap border-b-2 border-transparent px-2 py-3 text-xs font-semibold text-ink-muted transition-colors duration-200 hover:text-ink aria-pressed:border-brand aria-pressed:text-brand sm:px-4 sm:text-sm">{t}</button>)}
-      </nav>
-      <div key={tab} className="ui-enter overflow-y-auto overscroll-contain p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:p-6">
-        {tab===0 && <div className="grid gap-5 sm:grid-cols-[0.95fr_1.05fr]">
-          <Gallery animal={a}/>
-          <div className="space-y-4">
-            <dl className="grid grid-cols-2 gap-4 text-sm">
-              {[
-                ["Cinsiyet",a.gender==="disi"?"Dişi":"Erkek"],
-                ["Canlı ağırlık",a.live_weight_kg?a.live_weight_kg+" kg":"—"],
-                ["Satış tipi",shared?"Hisseli":"Tam Kurban"],
-                ...(shared?[["Hisse tipi",a.share_tier_price?formatCurrency(a.share_tier_price):"Belirlenmedi"]]:[])
-              ].map(([name,value])=><div key={name}><dt className="text-xs text-ink-muted">{name}</dt><dd className="mt-1 font-semibold">{value}</dd></div>)}
-            </dl>
-            {shared && <ShareMeter animal={a}/>}
-            <AnimalWarnings animal={a}/>
-            {a.notes && <p className="whitespace-pre-wrap rounded-xl bg-page p-3 text-sm">{a.notes}</p>}
+  return (
+    <AnimatedModal open onClose={close} labelledBy="animal-name" maxWidthClass="sm:w-[95vw] sm:max-w-3xl">
+      <div className="flex max-h-[92dvh] flex-col">
+        <div aria-hidden="true" className="mx-auto mt-2.5 h-1.5 w-10 rounded-full bg-line sm:hidden" />
+        <header className="flex items-center gap-2 px-4 py-4 sm:px-6">
+          <div className="min-w-0 flex-1"><h2 id="animal-name" className="break-words text-lg font-extrabold">{a.ear_tag_no}</h2>
+            <p className="text-xs text-ink-muted">{SPECIES_LABELS[a.species]} · {a.breed} · {a.pen_no || "Padok girilmedi"}</p>
           </div>
-        </div>}
-        {tab===1 && <WeightHistory animal={a}/>}
-        {tab===2 && <AnimalSales animal={a}/>}
-        {tab===3 && <ul className="divide-y divide-line-soft text-sm">
-          {!events.length && <li>Kayıtlı hareket yok.</li>}
-          {events.map(e=><li key={e.id} className="py-3"><strong>{e.title}</strong>
-            <p>{e.detail}</p><p className="mt-1 text-xs text-ink-muted">{formatDateTimeTR(e.created_at)} {e.actor && " · "+e.actor}</p></li>)}
-        </ul>}
+          <button type="button" className={secondary} onClick={edit}><Edit3 className="size-4"/>Düzenle</button>
+          <button type="button" aria-label="Detayı kapat" onClick={close} className="ui-press p-2"><X className="size-5"/></button>
+        </header>
+        <nav className="flex shrink-0 gap-1 overflow-x-auto border-b border-line px-3" aria-label="Hayvan bilgileri">
+          {["Genel","Tartımlar","Satış ve kesim","Hareketler"].map((t,i)=> (
+            <button
+              type="button"
+              key={t}
+              aria-pressed={tab===i}
+              onClick={()=>setTab(i)}
+              className="ui-press relative whitespace-nowrap px-2 py-3 text-xs font-semibold text-ink-muted transition-colors duration-200 hover:text-ink aria-pressed:text-brand sm:px-4 sm:text-sm"
+            >
+              {t}
+              {tab === i ? (
+                <motion.span
+                  layoutId={`animal-detail-tab-${tabScope}`}
+                  transition={SPRING_SNAPPY}
+                  className="absolute inset-x-1 bottom-0 h-0.5 rounded-full bg-brand"
+                />
+              ) : null}
+            </button>
+          ))}
+        </nav>
+        <div className="overflow-y-auto overscroll-contain p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:p-6">
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={tab}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.2, ease: EASE_OUT_EXPO }}
+            >
+              {tab===0 && <div className="grid gap-5 sm:grid-cols-[0.95fr_1.05fr]">
+                <Gallery animal={a}/>
+                <div className="space-y-4">
+                  <dl className="grid grid-cols-2 gap-4 text-sm">
+                    {[
+                      ["Cinsiyet",a.gender==="disi"?"Dişi":"Erkek"],
+                      ["Canlı ağırlık",a.live_weight_kg?a.live_weight_kg+" kg":"—"],
+                      ["Satış tipi",shared?"Hisseli":"Tam Kurban"],
+                      ...(shared?[["Hisse tipi",a.share_tier_price?formatCurrency(a.share_tier_price):"Belirlenmedi"]]:[])
+                    ].map(([name,value])=><div key={name}><dt className="text-xs text-ink-muted">{name}</dt><dd className="mt-1 font-semibold">{value}</dd></div>)}
+                  </dl>
+                  {shared && <ShareMeter animal={a}/>}
+                  <AnimalWarnings animal={a}/>
+                  {a.notes && <p className="whitespace-pre-wrap rounded-xl bg-page p-3 text-sm">{a.notes}</p>}
+                </div>
+              </div>}
+              {tab===1 && <WeightHistory animal={a}/>}
+              {tab===2 && <AnimalSales animal={a}/>}
+              {tab===3 && <ul className="divide-y divide-line-soft text-sm">
+                {!events.length && <li>Kayıtlı hareket yok.</li>}
+                {events.map(e=><li key={e.id} className="py-3"><strong>{e.title}</strong>
+                  <p>{e.detail}</p><p className="mt-1 text-xs text-ink-muted">{formatDateTimeTR(e.created_at)} {e.actor && " · "+e.actor}</p></li>)}
+              </ul>}
+            </motion.div>
+          </AnimatePresence>
+        </div>
       </div>
-    </div>
-  </dialog>;
+    </AnimatedModal>
+  );
 }

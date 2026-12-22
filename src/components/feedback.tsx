@@ -1,8 +1,10 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useRef, useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
 import { AlertTriangle, CheckCircle2, Info, XCircle } from "lucide-react";
 import { Button } from "@/components/ui";
+import { AnimatedModal, SPRING_SNAPPY } from "@/components/motion-primitives";
 
 /* Kısa bildirimler (toast) ve tarayıcının alert/confirm pencereleri yerine
    özel tasarlanmış onay pencereleri. */
@@ -64,86 +66,91 @@ export function FeedbackProvider({ children }: { children: React.ReactNode }) {
         aria-live="polite"
         className="pointer-events-none fixed inset-x-0 bottom-[calc(76px+env(safe-area-inset-bottom))] z-[70] flex flex-col items-center gap-2 px-3 lg:bottom-6 lg:left-auto lg:right-6 lg:items-end"
       >
-        {toasts.map((t) => {
-          const Icon = TOAST_ICON[t.tone];
-          return (
-            <div
-              key={t.id}
-              role={t.tone === "error" ? "alert" : "status"}
-              className="pointer-events-auto flex max-w-sm items-center gap-2.5 rounded-xl bg-ink px-4 py-3 text-sm font-medium text-white shadow-lg [animation:ui-toast-in_220ms_var(--ease-out-soft)_both]"
-            >
-              <Icon className={"size-5 shrink-0 " + TOAST_ICON_COLOR[t.tone]} aria-hidden="true" />
-              {t.text}
-            </div>
-          );
-        })}
+        <AnimatePresence mode="popLayout">
+          {toasts.map((t) => {
+            const Icon = TOAST_ICON[t.tone];
+            return (
+              <motion.div
+                key={t.id}
+                layout
+                initial={{ opacity: 0, y: 18, scale: 0.94 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 8, scale: 0.92 }}
+                transition={SPRING_SNAPPY}
+                role={t.tone === "error" ? "alert" : "status"}
+                className="pointer-events-auto flex max-w-sm items-center gap-2.5 rounded-xl bg-ink/95 px-4 py-3 text-sm font-medium text-white shadow-xl backdrop-blur-md"
+              >
+                <Icon className={"size-5 shrink-0 " + TOAST_ICON_COLOR[t.tone]} aria-hidden="true" />
+                <span>{t.text}</span>
+              </motion.div>
+            );
+          })}
+        </AnimatePresence>
       </div>
-      {dialog ? (
-        <ConfirmDialog
-          options={dialog}
-          close={(ok) => {
-            dialog.resolve(ok);
-            setDialog(null);
-          }}
-        />
-      ) : null}
+      <ConfirmDialog
+        options={dialog}
+        close={(ok) => {
+          if (!dialog) return;
+          dialog.resolve(ok);
+          setDialog(null);
+        }}
+      />
     </FeedbackContext.Provider>
   );
 }
 
-function ConfirmDialog({ options, close }: { options: ConfirmOptions; close: (ok: boolean) => void }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    ref.current?.showModal();
-  }, []);
-  const danger = options.tone === "danger";
+function ConfirmDialog({
+  options,
+  close,
+}: {
+  options: ConfirmOptions | null;
+  close: (ok: boolean) => void;
+}) {
+  const danger = options?.tone === "danger";
   const Icon = danger ? AlertTriangle : Info;
   return (
-    <dialog
-      ref={ref}
-      aria-labelledby="confirm-title"
-      onCancel={(e) => {
-        e.preventDefault();
-        close(false);
-      }}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) close(false);
-      }}
-      className="ui-sheet m-0 mt-auto w-full max-w-none rounded-t-2xl bg-white p-0 text-ink shadow-xl backdrop:bg-black/45 sm:m-auto sm:max-w-md sm:rounded-2xl"
+    <AnimatedModal
+      open={!!options}
+      onClose={() => close(false)}
+      labelledBy="confirm-title"
+      maxWidthClass="sm:max-w-md"
     >
-      <div className="p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:p-6">
-        <div className="flex items-start gap-3">
-          <span
-            className={
-              "flex size-10 shrink-0 items-center justify-center rounded-xl " +
-              (danger ? "bg-red-50 text-danger" : "bg-sage text-brand")
-            }
-          >
-            <Icon className="size-5" aria-hidden="true" />
-          </span>
-          <div className="min-w-0">
-            <h2 id="confirm-title" className="text-base font-extrabold">
-              {options.title}
-            </h2>
-            {options.text ? (
-              <p className="mt-1 whitespace-pre-line text-sm leading-relaxed text-ink-muted">{options.text}</p>
+      {options ? (
+        <div className="p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:p-6">
+          <div aria-hidden="true" className="mx-auto -mt-1 mb-3 h-1.5 w-10 rounded-full bg-line sm:hidden" />
+          <div className="flex items-start gap-3">
+            <span
+              className={
+                "flex size-10 shrink-0 items-center justify-center rounded-xl " +
+                (danger ? "bg-red-50 text-danger" : "bg-sage text-brand")
+              }
+            >
+              <Icon className="size-5" aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <h2 id="confirm-title" className="text-base font-extrabold">
+                {options.title}
+              </h2>
+              {options.text ? (
+                <p className="mt-1 whitespace-pre-line text-sm leading-relaxed text-ink-muted">{options.text}</p>
+              ) : null}
+            </div>
+          </div>
+          <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            {options.cancelLabel !== null ? (
+              <Button onClick={() => close(false)}>{options.cancelLabel ?? "Vazgeç"}</Button>
             ) : null}
+            <Button
+              autoFocus
+              variant={danger ? "danger" : "primary"}
+              className={danger ? "!border-transparent !bg-danger !text-white hover:!bg-red-800" : ""}
+              onClick={() => close(true)}
+            >
+              {options.confirmLabel ?? "Onayla"}
+            </Button>
           </div>
         </div>
-        <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          {options.cancelLabel !== null ? (
-            <Button onClick={() => close(false)}>{options.cancelLabel ?? "Vazgeç"}</Button>
-          ) : null}
-          <Button
-            autoFocus
-            variant={danger ? "danger" : "primary"}
-            className={danger ? "!border-transparent !bg-danger !text-white hover:!bg-red-800" : ""}
-            onClick={() => close(true)}
-          >
-            {options.confirmLabel ?? "Onayla"}
-          </Button>
-        </div>
-      </div>
-    </dialog>
+      ) : null}
+    </AnimatedModal>
   );
 }

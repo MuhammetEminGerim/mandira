@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ShieldCheck } from "lucide-react";
+import { BlurReveal } from "@/components/motion-primitives";
 import { PanelLoginForm } from "@/components/panel-login-form";
 import { getPanelSessionUser } from "@/lib/auth";
 
@@ -24,12 +25,13 @@ export default async function PanelLoginPage({
       <img
         src="/animals/simental-tosun.jpg"
         alt=""
-        className="absolute inset-0 h-full w-full object-cover"
+        className="ui-ken-burns absolute inset-0 h-full w-full object-cover"
       />
       <div className="absolute inset-0 bg-gradient-to-b from-[#07170E]/85 via-[#0B2415]/80 to-[#07170E]/92" />
 
       <main className="relative w-full max-w-md">
-        <div className="rounded-3xl border border-white/15 bg-white p-6 shadow-2xl sm:p-8">
+        <BlurReveal y={18}>
+          <div className="rounded-3xl border border-white/15 bg-white/98 p-6 shadow-2xl backdrop-blur-md sm:p-8">
           <div className="flex items-center gap-3">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
@@ -66,7 +68,8 @@ export default async function PanelLoginPage({
               ← Ana ekrana dön
             </Link>
           </div>
-        </div>
+          </div>
+        </BlurReveal>
       </main>
     </div>
   );

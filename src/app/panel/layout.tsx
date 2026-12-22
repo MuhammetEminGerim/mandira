@@ -3,6 +3,7 @@
 import { useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { motion } from "motion/react";
 import {
   Beef,
   ClipboardList,
@@ -22,6 +23,7 @@ import {
 import { PanelProvider, usePanel } from "@/components/panel-context";
 import { FeedbackProvider } from "@/components/feedback";
 import { PwaInstallButton } from "@/components/pwa-install-modal";
+import { PulseDot, SPRING_SNAPPY } from "@/components/motion-primitives";
 import { PANEL_ACTORS } from "@/lib/panel-actors";
 
 const NAV_ITEMS = [
@@ -66,27 +68,49 @@ function PanelShell({ children }: { children: React.ReactNode }) {
     { title: "Kurbanlık", items: NAV_ITEMS.slice(1, 7) },
     { title: "Sistem", items: NAV_ITEMS.slice(7) },
   ];
-  const navLink = (item: (typeof NAV_ITEMS)[number]) => {
+  const renderNavLink = (item: (typeof NAV_ITEMS)[number], scope: "desktop" | "drawer") => {
     const Icon = item.icon;
     const active = item.href === current?.href;
+    const isPendingItem = item.href === "/panel/hisse-atama" && pendingShareCount > 0;
     const count =
       item.href === "/panel/kurbanliklar" ? snapshot?.animals.length :
       item.href === "/panel/musteriler" ? snapshot?.customers.length :
-      item.href === "/panel/hisse-atama" && pendingShareCount ? pendingShareCount : null;
+      isPendingItem ? pendingShareCount : null;
     return (
       <Link
         key={item.href}
         href={item.href}
         onClick={() => drawer.current?.close()}
         aria-current={active ? "page" : undefined}
-        className={`ui-press flex min-h-11 items-center gap-3 rounded-xl px-3 py-2 text-sm transition-colors duration-150 ${
-          active ? "bg-white/[0.12] font-semibold text-white shadow-[inset_3px_0_0_#4ade80]" : "text-[#bdd0c6] hover:bg-white/[0.07] hover:text-white"
+        className={`ui-press relative flex min-h-11 items-center gap-3 overflow-hidden rounded-xl px-3 py-2 text-sm transition-colors duration-150 ${
+          active ? "font-semibold text-white" : "text-[#bdd0c6] hover:bg-white/[0.06] hover:text-white"
         }`}
       >
-        <Icon className="size-[18px] shrink-0" />
-        {item.label}
+        {active ? (
+          <>
+            <motion.span
+              layoutId={`sidebar-active-bg-${scope}`}
+              aria-hidden="true"
+              transition={SPRING_SNAPPY}
+              className="absolute inset-0 rounded-xl bg-white/[0.13]"
+            />
+            <motion.span
+              layoutId={`sidebar-active-bar-${scope}`}
+              aria-hidden="true"
+              transition={SPRING_SNAPPY}
+              className="absolute inset-y-1.5 left-0 w-[3px] rounded-r-full bg-[#4ade80]"
+            />
+          </>
+        ) : null}
+        <Icon className="relative z-10 size-[18px] shrink-0" />
+        <span className="relative z-10">{item.label}</span>
         {count != null && (
-          <span className="ml-auto rounded-full bg-white/15 px-2 py-0.5 text-xs font-bold tabular-nums">
+          <span
+            className={`relative z-10 ml-auto inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-bold tabular-nums ${
+              isPendingItem ? "bg-amber-500/25 text-amber-200 ring-1 ring-amber-400/40" : "bg-white/15"
+            }`}
+          >
+            {isPendingItem ? <PulseDot tone="pending" className="!size-1.5" /> : null}
             {count}
           </span>
         )}
@@ -94,7 +118,7 @@ function PanelShell({ children }: { children: React.ReactNode }) {
     );
   };
 
-  const sidebar = (
+  const renderSidebar = (scope: "desktop" | "drawer") => (
     <div className="flex min-h-full flex-col bg-[#0d1d16] px-3 pb-5 text-white">
       <div className="flex items-center gap-2.5 border-b border-white/10 px-2 py-5">
         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -110,17 +134,17 @@ function PanelShell({ children }: { children: React.ReactNode }) {
         </button>
       </div>
       <nav aria-label="Panel menüsü" className="mt-5">
-        {navLink(NAV_ITEMS[0])}
+        {renderNavLink(NAV_ITEMS[0], scope)}
         {groups.map(({ title, items }) => (
           <div key={title} className="mt-6 space-y-1">
             <h2 className="mb-2 px-3 text-[11px] font-bold uppercase tracking-wider text-[#94b2a3]">{title}</h2>
-            {items.map(navLink)}
+            {items.map((item) => renderNavLink(item, scope))}
           </div>
         ))}
       </nav>
       <div className="mt-auto pt-6">
         <Link href="/sorgula" onClick={() => drawer.current?.close()}
-          className="flex items-center gap-3 border-t border-white/10 px-3 pt-4 text-sm text-[#bdd0c6] hover:text-white">
+          className="flex items-center gap-3 border-t border-white/10 px-3 pt-4 text-sm text-[#bdd0c6] transition-colors hover:text-white">
           <ExternalLink className="size-4" /> Müşteri Ekranı
         </Link>
       </div>
@@ -130,7 +154,7 @@ function PanelShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen bg-[#F6F8F7] pb-24 text-[#111915] lg:pl-60 lg:pb-8">
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 overflow-y-auto lg:block">
-        {sidebar}
+        {renderSidebar("desktop")}
       </aside>
       <dialog
         ref={drawer}
@@ -140,7 +164,7 @@ function PanelShell({ children }: { children: React.ReactNode }) {
           if (event.target === event.currentTarget) drawer.current?.close();
         }}
       >
-        {sidebar}
+        {renderSidebar("drawer")}
       </dialog>
       <header className="sticky top-0 z-30 border-b border-[#DCE3DF] bg-white/95 backdrop-blur-sm">
         <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-2 px-3 sm:h-16 sm:px-6">
@@ -213,21 +237,27 @@ function PanelShell({ children }: { children: React.ReactNode }) {
                 active ? "text-brand" : "text-ink-muted"
               }`}
             >
-              <span
-                aria-hidden="true"
-                className={`absolute top-0 h-[3px] w-8 rounded-b-full bg-brand transition-all duration-200 ${
-                  active ? "opacity-100" : "scale-x-0 opacity-0"
-                }`}
-              />
-              <span
-                className={`relative flex h-7 w-12 items-center justify-center rounded-full transition-colors duration-200 ${
-                  active ? "bg-sage" : ""
-                }`}
-              >
-                <Icon className="h-5 w-5" />
+              {active ? (
+                <motion.span
+                  layoutId="mobile-nav-bar"
+                  aria-hidden="true"
+                  transition={SPRING_SNAPPY}
+                  className="absolute top-0 h-[3px] w-8 rounded-b-full bg-brand"
+                />
+              ) : null}
+              <span className="relative flex h-7 w-12 items-center justify-center rounded-full">
+                {active ? (
+                  <motion.span
+                    layoutId="mobile-nav-pill"
+                    aria-hidden="true"
+                    transition={SPRING_SNAPPY}
+                    className="absolute inset-0 rounded-full bg-sage"
+                  />
+                ) : null}
+                <Icon className="relative z-10 h-5 w-5" />
                 {item.href === "/panel/hisse-atama" &&
                 pendingShareCount > 0 ? (
-                  <span className="absolute -right-0.5 -top-1.5 flex min-w-[18px] items-center justify-center rounded-full bg-pending px-1 text-[10px] font-bold leading-4 text-white tabular-nums">
+                  <span className="absolute -right-0.5 -top-1.5 z-20 flex min-w-[18px] items-center justify-center rounded-full bg-pending px-1 text-[10px] font-bold leading-4 text-white tabular-nums">
                     {pendingShareCount > 99 ? "99+" : pendingShareCount}
                   </span>
                 ) : null}
