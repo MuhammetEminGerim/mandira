@@ -16,9 +16,14 @@ export function PwaInstallButton() {
 
   useEffect(() => {
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("/sw.js").catch(() => {
-        // Service worker optional in dev/non-https environments
-      });
+      navigator.serviceWorker
+        .register("/sw.js", { updateViaCache: "none" })
+        .then((registration) => {
+          registration.update().catch(() => {});
+        })
+        .catch(() => {
+          // Service worker optional in dev/non-https environments
+        });
     }
 
     const onBeforeInstall = (e: Event) => {
