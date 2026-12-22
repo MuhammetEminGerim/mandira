@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { usePanel } from "@/components/panel-context";
 import { ShareMeter } from "@/components/animal-details";
+import { openCommandPalette } from "@/components/command-palette";
 import {
   BlurReveal,
   EASE_OUT_EXPO,
@@ -261,7 +262,22 @@ export default function PanelDashboardPage() {
             >
               <RefreshCw className={"size-4 " + (refreshing ? "animate-spin" : "")} />
             </button>
-            <label className="relative w-full sm:w-64">
+            {/* Mobilde Ctrl+K yerine Komut Paleti (müşteri, küpe, belge, hızlı işlemler) açılır */}
+            <button
+              type="button"
+              onClick={() => openCommandPalette()}
+              className="ui-press flex w-full items-center gap-2 rounded-xl border border-line bg-page px-3 py-2.5 text-left text-sm text-ink-muted transition-colors hover:border-brand/40 hover:bg-white sm:hidden"
+            >
+              <Search className="size-4 shrink-0 text-brand" aria-hidden="true" />
+              <span className="min-w-0 flex-1 truncate">
+                Müşteri, küpe veya belge ara…
+              </span>
+              <span className="shrink-0 rounded-md bg-sage px-2 py-0.5 text-[10px] font-bold text-brand">
+                Hızlı Ara
+              </span>
+            </button>
+
+            <label className="relative hidden w-64 sm:block">
               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted" aria-hidden="true" />
               <input
                 type="search"

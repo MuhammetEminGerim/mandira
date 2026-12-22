@@ -78,6 +78,7 @@ export function PaymentDialog({ sale, payment, deleting = false, onClose, onSave
       open
       onClose={onClose}
       labelledBy="payment-title"
+      zIndexClass="z-[95]"
       dismissDisabled={saving || savedOk}
       maxWidthClass="sm:w-[94vw] sm:max-w-md"
     >

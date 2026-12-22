@@ -92,6 +92,18 @@ const BADGE_CLASSES: Record<NonNullable<PaletteItem["badgeTone"]>, string> = {
   neutral: "bg-line-soft text-ink-muted",
 };
 
+const OPEN_PALETTE_EVENT = "mandira:open-palette";
+
+/** Panelin herhangi bir ekranından (ör. mobil arama barı) komut paletini açar. */
+export function openCommandPalette(initialQuery = "") {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(
+    new CustomEvent<{ query?: string }>(OPEN_PALETTE_EVENT, {
+      detail: { query: initialQuery },
+    })
+  );
+}
+
 function normTR(value: string | null | undefined): string {
   return (value ?? "").toLocaleLowerCase("tr-TR").trim();
 }
@@ -168,6 +180,19 @@ export function CommandPalette({
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [open, onOpenChange, close]);
+
+  // Mobil veya sayfa içi tetikleyicilerden açma olayı
+  useEffect(() => {
+    function handleOpenEvent(e: Event) {
+      const custom = e as CustomEvent<{ query?: string }>;
+      setQuery(custom.detail?.query ?? "");
+      setActiveIndex(0);
+      onOpenChange(true);
+    }
+    window.addEventListener(OPEN_PALETTE_EVENT, handleOpenEvent);
+    return () =>
+      window.removeEventListener(OPEN_PALETTE_EVENT, handleOpenEvent);
+  }, [onOpenChange]);
 
   // Açılınca input'a odaklan ve arka plan kaydırmasını kilitle
   useEffect(() => {
@@ -602,7 +627,7 @@ export function CommandPalette({
             onClick={(e) => {
               if (e.target === e.currentTarget) close();
             }}
-            className="fixed inset-0 z-[90] flex items-start justify-center bg-[#09160F]/55 px-3 pt-[10vh] backdrop-blur-[4px] sm:px-6 sm:pt-[12vh]"
+            className="fixed inset-0 z-[90] flex items-start justify-center bg-[#09160F]/55 px-3 pt-3 backdrop-blur-[4px] sm:px-6 sm:pt-[12vh]"
             role="dialog"
             aria-modal="true"
             aria-label="Hızlı arama ve komut paleti"
@@ -664,7 +689,7 @@ export function CommandPalette({
               {/* Sonuç Listesi */}
               <div
                 ref={listRef}
-                className="max-h-[min(56vh,28rem)] overflow-y-auto overscroll-contain p-2"
+                className="max-h-[calc(100dvh-10.5rem)] overflow-y-auto overscroll-contain p-2 sm:max-h-[min(56vh,28rem)]"
               >
                 {grouped.length === 0 ? (
                   <div className="px-4 py-12 text-center">
@@ -751,6 +776,15 @@ export function CommandPalette({
                                     <div className="truncate text-xs text-ink-muted tabular-nums">
                                       {item.subtitle}
                                     </div>
+                                  ) : null}
+                                  {item.badge ? (
+                                    <span
+                                      className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold tabular-nums sm:hidden ${
+                                        BADGE_CLASSES[item.badgeTone ?? "neutral"]
+                                      }`}
+                                    >
+                                      {item.badge}
+                                    </span>
                                   ) : null}
                                 </div>
 

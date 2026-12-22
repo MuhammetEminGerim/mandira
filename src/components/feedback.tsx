@@ -113,6 +113,7 @@ function ConfirmDialog({
       open={!!options}
       onClose={() => close(false)}
       labelledBy="confirm-title"
+      zIndexClass="z-[100]"
       maxWidthClass="sm:max-w-md"
     >
       {options ? (

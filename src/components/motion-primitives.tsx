@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import NumberFlow, { type Format } from "@number-flow/react";
 import { Loader2 } from "lucide-react";
@@ -403,6 +404,7 @@ export function AnimatedModal({
   onClose,
   labelledBy,
   maxWidthClass = "sm:max-w-md",
+  zIndexClass = "z-[80]",
   dismissDisabled = false,
   children,
 }: {
@@ -410,10 +412,16 @@ export function AnimatedModal({
   onClose: () => void;
   labelledBy?: string;
   maxWidthClass?: string;
+  zIndexClass?: string;
   dismissDisabled?: boolean;
   children: React.ReactNode;
 }) {
   const fallbackId = useId();
+  const isClient = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false
+  );
 
   useEffect(() => {
     if (!open) return;
@@ -432,7 +440,9 @@ export function AnimatedModal({
     };
   }, [open, onClose, dismissDisabled]);
 
-  return (
+  if (!isClient) return null;
+
+  return createPortal(
     <AnimatePresence>
       {open ? (
         <motion.div
@@ -447,7 +457,7 @@ export function AnimatedModal({
           onClick={(e) => {
             if (e.target === e.currentTarget && !dismissDisabled) onClose();
           }}
-          className="fixed inset-0 z-[80] flex items-end justify-center bg-black/50 p-0 backdrop-blur-[3px] sm:items-center sm:p-4"
+          className={`fixed inset-0 ${zIndexClass} flex items-end justify-center bg-black/50 p-0 backdrop-blur-[3px] sm:items-center sm:p-4`}
         >
           <motion.div
             key="modal-panel"
@@ -461,6 +471,7 @@ export function AnimatedModal({
           </motion.div>
         </motion.div>
       ) : null}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body
   );
 }
