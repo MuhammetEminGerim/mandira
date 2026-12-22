@@ -1,14 +1,41 @@
 "use client";
 
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { ChevronDown, Edit3, Plus, Trash2, X } from "lucide-react";
+import {
+  ChevronDown,
+  Clock,
+  Edit3,
+  FileText,
+  ImageOff,
+  MessageCircle,
+  PieChart,
+  Plus,
+  Trash2,
+  X,
+} from "lucide-react";
 import { usePanel } from "@/components/panel-context";
-import { buttonClass } from "@/components/ui";
+import { Badge, buttonClass } from "@/components/ui";
 import { PaymentActions, PaymentDialog } from "@/components/payment-dialog";
+import {
+  AnimatedModal,
+  PulseDot,
+  RollingNumber,
+  SpotlightCard,
+} from "@/components/motion-primitives";
 import { customerLedger } from "@/lib/customer-ledger";
-import { formatCurrency, formatPhoneTR, formatDateTR, formatDateTimeTR, PAYMENT_METHOD_LABELS, PAYMENT_TYPE_LABELS } from "@/lib/format";
-import { DELIVERY_TYPE_LABELS } from "@/lib/slaughter-schedule";
+import {
+  buildCustomerWhatsAppLink,
+  formatCurrency,
+  formatPhoneTR,
+  formatDateTR,
+  formatDateTimeTR,
+  getSaleShareLabel,
+  PAYMENT_METHOD_LABELS,
+  PAYMENT_TYPE_LABELS,
+  SPECIES_LABELS,
+} from "@/lib/format";
+import { DELIVERY_TYPE_LABELS, DELIVERY_TYPE_SHORT } from "@/lib/slaughter-schedule";
 import type { Customer, PanelActivity, Payment, SaleWithDetails } from "@/types/mandira";
 
 type Row = ReturnType<typeof customerLedger>["rows"][number];
@@ -67,15 +94,22 @@ export function CustomerDetails({ customer, sales, activity = [], onClose, onEdi
   onEdit?: () => void;
   onDelete?: () => void;
 }) {
-  const { refresh } = usePanel();
-  const dialog = useRef<HTMLDialogElement>(null);
+  const { snapshot, refresh } = usePanel();
   const [open, setOpen] = useState<string | null>(null);
   const [choosing, setChoosing] = useState(false);
   const [paymentSale, setPaymentSale] = useState<SaleWithDetails | null>(null);
   const [notice, setNotice] = useState("");
-  const outstanding = sales.filter(s =>
-    s.customer_id === customer.id && s.sale_status !== "iptal" && s.remaining_amount > 0
+  const baseUrl = useSyncExternalStore(
+    () => () => {},
+    () => window.location.origin,
+    () => "http://localhost:3000"
   );
+  const activeSales = sales.filter(
+    (s) => s.customer_id === customer.id && s.sale_status !== "iptal"
+  );
+  const outstanding = activeSales.filter((s) => s.remaining_amount > 0);
+  const businessName =
+    snapshot?.settings.business_name || "Yörükhan Besi Çiftliği";
 
   function startPayment() {
     setNotice("");
@@ -83,11 +117,9 @@ export function CustomerDetails({ customer, sales, activity = [], onClose, onEdi
       setPaymentSale(outstanding[0]);
     } else {
       setChoosing(!choosing);
-      dialog.current?.scrollTo({ top: 0 });
     }
   }
 
-  useEffect(() => { dialog.current?.showModal(); }, []);
   useEffect(() => {
     if (!notice) return;
     const timer = setTimeout(() => setNotice(""), 4500);
@@ -96,10 +128,16 @@ export function CustomerDetails({ customer, sales, activity = [], onClose, onEdi
   const { rows, total, paid, remaining, reconciled } = customerLedger(customer.id, sales, activity);
 
   return (
-    <dialog ref={dialog} onClose={onClose} aria-labelledby="customer-title"
-      onClick={e => { if (e.target === e.currentTarget) dialog.current?.close(); }}
-      className="ui-sheet m-0 mt-auto max-h-[94dvh] w-full max-w-none overflow-y-auto overscroll-contain rounded-t-3xl bg-white text-ink shadow-xl backdrop:bg-black/50 sm:m-auto sm:max-h-[92dvh] sm:w-[96vw] sm:max-w-5xl sm:rounded-2xl">
+    <>
+    <AnimatedModal
+      open
+      onClose={onClose}
+      labelledBy="customer-title"
+      dismissDisabled={!!paymentSale}
+      maxWidthClass="sm:w-[96vw] sm:max-w-5xl"
+    >
       <div>
+        <div aria-hidden="true" className="mx-auto mt-2.5 h-1.5 w-10 rounded-full bg-line sm:hidden" />
         <header className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-line bg-white px-4 py-3 sm:gap-3 sm:px-6">
           <div className="min-w-0 flex-1">
             <h2 id="customer-title" className="truncate text-lg font-extrabold">{customer.full_name}</h2>
@@ -114,7 +152,7 @@ export function CustomerDetails({ customer, sales, activity = [], onClose, onEdi
           )}
           {onEdit && (
             <button type="button" onClick={onEdit} title="Müşteriyi düzenle" aria-label={customer.full_name + " kaydını düzenle"}
-              className={"ui-press grid size-10 shrink-0 place-items-center rounded-full bg-page hover:bg-line-soft" + ""}>
+              className="ui-press grid size-10 shrink-0 place-items-center rounded-full bg-page hover:bg-line-soft">
               <Edit3 className="size-4" />
             </button>
           )}
@@ -124,20 +162,10 @@ export function CustomerDetails({ customer, sales, activity = [], onClose, onEdi
               <Trash2 className="size-4" />
             </button>
           )}
-          <button type="button" onClick={() => dialog.current?.close()} aria-label="Detayı kapat"
+          <button type="button" onClick={onClose} aria-label="Detayı kapat"
             className="ui-press rounded-full bg-page p-2.5 hover:bg-line-soft"><X className="size-5"/></button>
         </header>
-        <div className="space-y-4 p-3 sm:p-6">
-          {paymentSale && (
-            <PaymentDialog sale={paymentSale} onClose={() => setPaymentSale(null)}
-              onSaved={async () => {
-                setPaymentSale(null);
-                setOpen(null);
-                dialog.current?.scrollTo({ top: 0 });
-                setNotice(paymentSale.sale_code + " · Ödeme kaydedildi.");
-                await refresh();
-              }}/>
-          )}
+        <div className="space-y-4 p-3 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:p-6">
           {notice && <p role="status" className="rounded-lg bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-800">{notice}</p>}
           {choosing && outstanding.length > 1 && (
             <section className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3">
@@ -162,14 +190,164 @@ export function CustomerDetails({ customer, sales, activity = [], onClose, onEdi
               </div>
             </section>
           )}
-          {customer.notes && <p className="break-words text-sm text-ink-muted">{customer.notes}</p>}
+          {customer.notes && <p className="break-words rounded-xl bg-page px-3.5 py-2.5 text-sm text-ink-muted">{customer.notes}</p>}
           <dl className="grid grid-cols-3 divide-x divide-line rounded-xl bg-page py-3 text-center tabular-nums">
-            {[["Satış",total,""],["Tahsil edilen",paid,"text-emerald-800"],["Kalan borç",remaining,remaining ? "text-red-700" : "text-emerald-800"]].map(([label,value,tone]) =>
+            {[
+              { label: "Satış", value: total, tone: "" },
+              { label: "Tahsil edilen", value: paid, tone: "text-emerald-800" },
+              { label: "Kalan borç", value: remaining, tone: remaining ? "text-red-700" : "text-emerald-800" },
+            ].map(({ label, value, tone }) => (
               <div className="px-1" key={label}>
                 <dt className="text-xs text-ink-muted">{label}</dt>
-                <dd className={"mt-1 text-xs font-extrabold sm:text-xl " + tone}>{formatCurrency(Number(value))}</dd>
-              </div>)}
+                <dd className={"mt-1 text-xs font-extrabold sm:text-xl " + tone}>
+                  <RollingNumber value={Number(value)} currency />
+                </dd>
+              </div>
+            ))}
           </dl>
+
+          {activeSales.length > 0 && (
+            <section className="space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="font-bold">
+                  Aldığı kurbanlıklar{" "}
+                  <span className="text-xs font-medium text-ink-muted tabular-nums">
+                    ({activeSales.length})
+                  </span>
+                </h3>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {activeSales.map((sale) => {
+                  const animal = sale.animal;
+                  const shared = sale.sale_type === "hisse";
+                  const waHref = buildCustomerWhatsAppLink({
+                    phone: customer.phone,
+                    businessName,
+                    customerName: customer.full_name,
+                    saleCode: sale.sale_code,
+                    earTagNo: animal?.ear_tag_no ?? null,
+                    shareLabel: getSaleShareLabel(sale),
+                    deliveryType: sale.delivery_type,
+                    slaughterDay: animal?.slaughter_day ?? null,
+                    slaughterOrderNo: animal?.slaughter_order_no ?? null,
+                    computedSlaughterTime: sale.computed_slaughter_time,
+                    agreedPrice: sale.agreed_price,
+                    paidAmount: sale.paid_amount,
+                    remainingAmount: sale.remaining_amount,
+                    baseUrl,
+                  });
+                  return (
+                    <SpotlightCard
+                      key={sale.id}
+                      tone={shared ? "share" : "earth"}
+                      className="rounded-xl border border-line bg-white p-3"
+                    >
+                      <div className="flex gap-3">
+                        {animal?.photo_url ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={animal.photo_url}
+                            alt={animal.breed + " · " + animal.ear_tag_no}
+                            className="size-16 shrink-0 rounded-xl object-cover sm:size-[72px]"
+                          />
+                        ) : (
+                          <div className="flex size-16 shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl bg-line-soft text-[10px] font-medium text-ink-muted sm:size-[72px]">
+                            <ImageOff className="size-4" />
+                            {animal ? "Foto yok" : "Bekliyor"}
+                          </div>
+                        )}
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="flex flex-wrap items-center justify-between gap-1.5">
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5">
+                                {!animal ? <PulseDot tone="pending" className="!size-2" /> : null}
+                                <span className="truncate text-sm font-extrabold text-ink tabular-nums">
+                                  {animal ? `Küpe ${animal.ear_tag_no}` : "Hayvan ataması bekliyor"}
+                                </span>
+                              </div>
+                              <div className="truncate text-xs text-ink-muted tabular-nums">
+                                {sale.sale_code}
+                                {animal
+                                  ? ` · ${SPECIES_LABELS[animal.species]} ${animal.breed}${animal.live_weight_kg ? ` · ${animal.live_weight_kg} kg` : ""}`
+                                  : ""}
+                              </div>
+                            </div>
+                            <Badge tone={shared ? "share" : "earth"}>
+                              {shared ? `${sale.share_count} Hisse` : "Tam Kurban"}
+                            </Badge>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-ink-muted tabular-nums">
+                            <span className="font-semibold text-ink">
+                              {DELIVERY_TYPE_SHORT[sale.delivery_type]}
+                            </span>
+                            {animal && sale.delivery_type !== "canli_teslim" ? (
+                              <span className="inline-flex items-center gap-1 text-brand">
+                                <Clock className="size-3" />
+                                {animal.slaughter_day}. gün · Sıra #{animal.slaughter_order_no ?? "-"} · {sale.computed_slaughter_time}
+                              </span>
+                            ) : null}
+                          </div>
+
+                          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs tabular-nums">
+                            <span>
+                              Ödenen <strong className="text-emerald-800">{formatCurrency(sale.paid_amount)}</strong>
+                              {" · "}
+                              {sale.remaining_amount > 0 ? (
+                                <strong className="text-danger">Kalan {formatCurrency(sale.remaining_amount)}</strong>
+                              ) : (
+                                <strong className="text-emerald-700">Ödendi</strong>
+                              )}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="mt-2.5 flex flex-wrap items-center justify-end gap-1.5 border-t border-line-soft pt-2.5">
+                        {shared && !animal ? (
+                          <Link
+                            href={`/panel/hisse-atama?saleId=${sale.id}`}
+                            onClick={onClose}
+                            className="ui-press inline-flex min-h-8 items-center gap-1 rounded-lg bg-pending-soft px-2.5 text-xs font-bold text-pending-ink hover:bg-amber-100"
+                          >
+                            <PieChart className="size-3.5" />
+                            Hisse Ata
+                          </Link>
+                        ) : null}
+                        {sale.remaining_amount > 0 ? (
+                          <button
+                            type="button"
+                            onClick={() => setPaymentSale(sale)}
+                            className="ui-press inline-flex min-h-8 items-center gap-1 rounded-lg bg-brand px-2.5 text-xs font-bold text-white hover:bg-brand-hover"
+                          >
+                            <Plus className="size-3.5" />
+                            Ödeme
+                          </button>
+                        ) : null}
+                        <a
+                          href={waHref}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="ui-press inline-flex min-h-8 items-center gap-1 rounded-lg bg-emerald-50 px-2.5 text-xs font-bold text-emerald-800 hover:bg-emerald-100"
+                        >
+                          <MessageCircle className="size-3.5" />
+                          WA
+                        </a>
+                        <Link
+                          href={`/belge/${sale.id}`}
+                          onClick={onClose}
+                          className="ui-press inline-flex min-h-8 items-center gap-1 rounded-lg border border-line bg-white px-2.5 text-xs font-bold text-ink hover:bg-page"
+                        >
+                          <FileText className="size-3.5" />
+                          PDF
+                        </Link>
+                      </div>
+                    </SpotlightCard>
+                  );
+                })}
+              </div>
+            </section>
+          )}
           <div>
             <h3 className="font-bold">Hesap hareketleri</h3>
             <p className="mt-1 text-xs text-ink-muted">Satış ve kesim bilgileri veya ödeme geçmişi için ilgili satırı açın.</p>
@@ -232,6 +410,19 @@ export function CustomerDetails({ customer, sales, activity = [], onClose, onEdi
           )}
         </div>
       </div>
-    </dialog>
+    </AnimatedModal>
+    {paymentSale && (
+      <PaymentDialog
+        sale={paymentSale}
+        onClose={() => setPaymentSale(null)}
+        onSaved={async () => {
+          setPaymentSale(null);
+          setOpen(null);
+          setNotice(paymentSale.sale_code + " · Ödeme kaydedildi.");
+          await refresh();
+        }}
+      />
+    )}
+    </>
   );
 }

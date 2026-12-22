@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion } from "motion/react";
@@ -15,6 +15,7 @@ import {
   LogOut,
   MessageSquare,
   PieChart,
+  Search,
   Settings,
   UserCheck,
   Users,
@@ -22,6 +23,7 @@ import {
 } from "lucide-react";
 import { PanelProvider, usePanel } from "@/components/panel-context";
 import { FeedbackProvider } from "@/components/feedback";
+import { CommandPalette } from "@/components/command-palette";
 import { PwaInstallButton } from "@/components/pwa-install-modal";
 import { PulseDot, SPRING_SNAPPY } from "@/components/motion-primitives";
 import { PANEL_ACTORS } from "@/lib/panel-actors";
@@ -62,6 +64,7 @@ function PanelShell({ children }: { children: React.ReactNode }) {
   );
 
   const drawer = useRef<HTMLDialogElement>(null);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const current = NAV_ITEMS.find((item) => item.href === pathname);
   const businessName = snapshot?.settings.business_name || "Yörükhan Besi Çiftliği";
   const groups = [
@@ -177,6 +180,20 @@ function PanelShell({ children }: { children: React.ReactNode }) {
           </div>
 
           <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setPaletteOpen(true)}
+              aria-label="Hızlı arama ve komut paletini aç (Ctrl+K)"
+              title="Hızlı arama (Ctrl+K)"
+              className="ui-press inline-flex h-9 shrink-0 items-center gap-2 rounded-lg border border-[#DCE3DF] bg-[#F6F8F7] px-2.5 text-sm font-medium text-[#4E5D55] transition-colors hover:border-[#14532D]/35 hover:bg-white hover:text-[#111915] sm:w-44 md:w-56"
+            >
+              <Search className="size-4 shrink-0 text-[#14532D]" />
+              <span className="hidden truncate sm:inline">Hızlı ara…</span>
+              <kbd className="ml-auto hidden rounded border border-[#DCE3DF] bg-white px-1.5 py-0.5 text-[10px] font-bold text-[#4E5D55] sm:inline-block">
+                Ctrl K
+              </kbd>
+            </button>
+
             <label className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-[#DCE3DF] bg-[#F6F8F7] px-1 sm:px-2.5 text-sm">
               <UserCheck className="hidden h-4 w-4 shrink-0 text-[#14532D] sm:block" />
               <span className="sr-only">İşlem yapan kişi</span>
@@ -267,6 +284,8 @@ function PanelShell({ children }: { children: React.ReactNode }) {
           );
         })}
       </nav>
+
+      <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
     </div>
   );
 }
